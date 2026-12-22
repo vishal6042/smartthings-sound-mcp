@@ -1,0 +1,135 @@
+# SmartThings sound MCP
+
+Control a Samsung speaker by talking to Claude, or any other app that supports MCP (Model Context Protocol).
+
+> "Set the bass to 3 and turn on night mode."
+> "Pause the music."
+> "Set the volume to 60." *(Over your limit, so it asks you first.)*
+
+It was built for and tested on a **Samsung Music Studio 5 (LS50H)**. Other Samsung speakers and soundbars may support some of the same controls, but none have been tested.
+
+This is an unofficial project. It isn't made or supported by Samsung.
+
+## What it can do
+
+| Tool | What it does | How it works |
+|---|---|---|
+| `speaker_status` | Shows power, volume, mute, input and what is playing on this PC | SmartThings and Windows |
+| `set_volume` | Sets the volume from 0 to 100 | SmartThings |
+| `set_mute` | Mutes or unmutes | SmartThings |
+| `set_bass`, `set_treble` | Sets the bass or treble from -6 to 6 | SmartThings, undocumented |
+| `set_sound_mode` | Sets the sound mode to adaptive, standard or music | SmartThings, undocumented |
+| `set_night_mode` | Turns night mode on or off | SmartThings, undocumented |
+| `set_voice_amplifier` | Turns active voice amplifier on or off | SmartThings, undocumented |
+| `set_spacefit` | Turns SpaceFit Sound on or off | SmartThings, undocumented |
+| `set_auto_volume` | Turns auto volume on or off | SmartThings, undocumented |
+| `control_playback` | Plays, pauses or skips music playing on this PC | Windows |
+| `play_link` | Plays an audio file from a web address | SmartThings |
+| `list_audio_devices` | Lists devices with volume control, for setup | SmartThings |
+
+`play_link` and the "previous" action haven't been tried on a real speaker yet.
+
+## What you need
+
+- Node.js 20 or later
+- A speaker already added in the SmartThings app
+- A SmartThings personal access token
+- Windows, for `control_playback` only
+
+## Set up
+
+1. Get the code and install it:
+
+   ```
+   git clone https://github.com/vishal6042/smartthings-mcp.git
+   cd smartthings-mcp
+   npm install
+   ```
+
+2. Create a token at https://account.smartthings.com/tokens. Allow it to list, see and control devices.
+3. In the project folder, create a file called `token.txt` with the token as its only line. Git ignores this file. Never share it or paste the token into a chat.
+4. In `config.json`, set `speaker` to part of your speaker's name in SmartThings.
+5. Check that it works. This changes nothing on the speaker:
+
+   ```
+   npm run check
+   ```
+
+   It lists your audio devices and marks the chosen speaker with `->`.
+
+### Connect it to Claude Code
+
+Start Claude Code in the project folder and approve the `smartthings-sound` server. The included `.mcp.json` already describes it.
+
+### Connect it to another MCP app
+
+Add this to the app's MCP settings, with the full path to your copy:
+
+```json
+{
+  "mcpServers": {
+    "smartthings-sound": {
+      "command": "node",
+      "args": ["C:/path/to/smartthings-mcp/index.mjs"]
+    }
+  }
+}
+```
+
+### When the token expires
+
+SmartThings personal access tokens last 24 hours. Replace the line in `token.txt` with a new one. No restart is needed. Playback control keeps working without a token.
+
+You can also use the `SMARTTHINGS_ACCESS_TOKEN` environment variable. If `token.txt` has a token, that one is used.
+
+## Limits you control
+
+Set these in `config.json`, then restart the server.
+
+| Setting | What it does |
+|---|---|
+| `speaker` | Part of the speaker's SmartThings name. The server controls no other SmartThings device. |
+| `maxVolume` | Going above this volume needs a person's approval. If the app can't ask, or nobody approves, nothing changes. |
+
+The server enforces both, not the AI. Two things to know:
+
+- An agent that can edit files in this folder could change `config.json`, so keep file edits on approval.
+- The volume limit covers only this server. The Samsung app, the remote and other apps can still go louder.
+
+## Good to know
+
+- **Sound settings can't be read back.** SmartThings accepts changes to bass, treble, sound mode and the on/off sound settings, but doesn't show their current values. The tools say so instead of claiming success. Check the Samsung Sound app to see what is set.
+- **Undocumented controls can break.** Those same settings use SmartThings addresses that Samsung doesn't document, so an update could stop them working.
+- **Playback is for music on this PC**, such as YouTube in a browser. SmartThings doesn't offer play or pause for the Music Studio 5, so the server uses Windows' own media controls. Music sent from a phone must be controlled on the phone.
+- **Playback is confirmed.** The server reports success only when Windows confirms the change. A pause must hold for 2 seconds, and is sent once more if the music restarts in that time.
+- **Several apps playing?** Nothing changes until you name one.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| "No SmartThings token found" | Create `token.txt` in the project folder, with the token on one line |
+| The token is refused | It has probably expired. Create a new one and replace the line in `token.txt` |
+| No device matches, or more than one does | Run `npm run check`, then put a more exact name in `config.json` and restart the server |
+| "Windows sees: nothing" | Start the music on this PC first |
+| New tools don't show up | Restart the MCP app or start a new session |
+
+## Development
+
+```
+npm test
+```
+
+The tests use stand-ins for SmartThings and Windows playback. They never touch a real speaker or your music.
+
+| File | What it holds |
+|---|---|
+| `src/server.mjs` | The tools and the limits |
+| `src/smartthings.mjs` | Requests to SmartThings |
+| `src/pc-media.mjs`, `src/pc-media.ps1` | Playback on Windows |
+| `src/settings.mjs` | Reads the settings and token |
+| `check.mjs` | The setup check |
+
+## Credits
+
+The addresses for most of the sound settings come from [LocalThings](https://github.com/mbillow/localthings), which controls Samsung devices over the local network.

@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "smartthings-sound": { "command": "node", "args": ["${CLAUDE_PROJECT_DIR:-.}/index.mjs"] }
+  }
+}

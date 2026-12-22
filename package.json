@@ -1,0 +1,19 @@
+{
+  "name": "smartthings-sound-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lets an AI agent control one Samsung speaker through SmartThings, within limits you set.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node index.mjs",
+    "check": "node check.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  }
+}
