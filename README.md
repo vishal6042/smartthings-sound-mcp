@@ -133,3 +133,7 @@ The tests use stand-ins for SmartThings and Windows playback. They never touch a
 ## Credits
 
 The addresses for most of the sound settings come from [LocalThings](https://github.com/mbillow/localthings), which controls Samsung devices over the local network.
+
+## License
+
+[MIT](LICENSE)

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Lets an AI agent control one Samsung speaker through SmartThings, within limits you set.",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=20"
