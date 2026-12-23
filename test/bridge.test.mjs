@@ -58,7 +58,7 @@ test("values for one setting are sent in the order they were chosen", async () =
 test("playback is listed without a token, while other tools report the problem", async () => {
   const b = await setup({ token: "" });
   await b.handle({ id: 1, tool: "media" });
-  await b.handle({ id: 2, tool: "speaker_status" });
+  await b.handle({ id: 2, tool: "get_speaker_status" });
   assert.equal(JSON.parse(b.out[0].text)[0].title, "Song");
   assert.equal(b.out[1].error, true);
   assert.match(b.out[1].text, /token/);

@@ -74,7 +74,7 @@ try {
   Assert-Soon 'sets treble' { Test-Sent 'execute /sec/networkaudio/tone x.com.samsung.networkaudio.treble=-2' }
   Switch-Button 'ModeMusic'
   Assert-Soon 'sets the sound mode' { Test-Sent 'execute /sec/networkaudio/soundmode x.com.samsung.networkaudio.soundmode=music' }
-  foreach ($s in @('Night', 'advancedaudio x.com.samsung.networkaudio.nightmode'), @('Voice', 'av/soundsetting activevoiceamplifier'), @('SpaceFit', 'av/soundsetting spacefitsound'), @('AutoVolume', 'av/soundsetting autovolume')) {
+  foreach ($s in @('Night', 'advancedaudio x.com.samsung.networkaudio.nightmode'), @('Voice', 'av/soundsetting activevoiceamplifier'), @('SpaceFit', 'av/soundsetting spacefitsound'), @('AutoVolume', 'av/soundsetting autovolume'), @('Enhancement', 'advancedaudio x.com.samsung.networkaudio.voiceamplifier')) {
     Switch-Button $s[0]
     Assert-Soon "turns $($s[0]) on" { Test-Sent "execute /sec/networkaudio/$($s[1])=1" }
   }
