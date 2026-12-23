@@ -1,4 +1,6 @@
 # Opens a separate copy of the desktop widget with a stand-in speaker and uses its controls. Needs a Windows desktop.
+#   -Report   also writes the results to this file, for scripts/report.mjs
+param([string]$Report)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type -Namespace Test -Name Native -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string name);'
@@ -12,6 +14,8 @@ $stateFile = Join-Path $dir 'state.json'
 $errors = Join-Path $dir 'errors.txt'
 $failed = 0
 $failures = @()
+$results = @()
+function Add-Result($Name, $Result, $Ms, $Message) { $script:results += [ordered]@{ file = 'widget.ps1'; name = $Name; ms = [int]$Ms; result = $Result; error = $Message } }
 
 function Get-Window { $h = [Test.Native]::FindWindow([NullString]::Value, $title); if ($h -ne [IntPtr]::Zero) { $UIA::FromHandle($h) } }
 function Get-Control($Id) { (Get-Window).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, $Id)) }
@@ -26,11 +30,12 @@ function Test-Sent($Line) { (Test-Path $sentLog) -and @(Get-Content $sentLog) -c
 function Assert-Soon($What, [scriptblock]$Check, $Seconds = 15) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
   while ($watch.Elapsed.TotalSeconds -lt $Seconds) {
-    try { if (& $Check) { "ok    $What ($([int]$watch.ElapsedMilliseconds) ms)"; return } } catch { }
+    try { if (& $Check) { Add-Result $What 'passed' $watch.ElapsedMilliseconds; "ok    $What ($([int]$watch.ElapsedMilliseconds) ms)"; return } } catch { }
     Start-Sleep -Milliseconds 50
   }
   $script:failed++
   $script:failures += $What
+  Add-Result $What 'failed' $watch.ElapsedMilliseconds "Not true within $Seconds seconds"
   "FAIL  $What"
 }
 
@@ -85,7 +90,7 @@ try {
   Assert-Soon 'closes' { $widget.HasExited -and $widget.ExitCode -eq 0 }
   Assert-Soon 'leaves no process behind' { -not (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*fake-bridge.mjs*' }) }
 }
-catch { $failed++; $failures += "$_"; "FAIL  $_" }
+catch { $failed++; $failures += "$_"; Add-Result 'runs to the end' 'failed' 0 "$_"; "FAIL  $_" }
 finally {
   if ($failed) {
     $window = Get-Window
@@ -99,5 +104,6 @@ finally {
   if (-not $widget.HasExited) { Stop-Process -Id $widget.Id -Force }
   Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
 }
+if ($Report) { [IO.File]::WriteAllText($Report, (ConvertTo-Json -Depth 4 @{ where = 'Windows, widget'; tests = $results })) }
 if ($failed) { "$failed failed"; exit 1 }
 'The widget works.'

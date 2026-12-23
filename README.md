@@ -173,7 +173,7 @@ The tests use stand-ins for SmartThings and Windows playback. They never touch a
 2. Commit and push to `main`.
 3. Push the tag: `git tag v1.1.0`, then `git push origin v1.1.0`.
 
-GitHub then tests the server and the widget, builds the files and publishes the release. If anything fails, nothing is published.
+GitHub then tests the server and the widget, builds the files and publishes the release, with a full test report attached. If anything fails, nothing is published. The report of any other run is on its page under **Actions**.
 
 Publishing to npm is off until it is set up once: publish the first version by hand with `npm publish`, add this repository and `release.yml` as a trusted publisher in the package's settings on npmjs.com, then set the repository variable `NPM_PUBLISH` to `true` on GitHub.
 

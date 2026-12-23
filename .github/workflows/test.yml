@@ -6,6 +6,10 @@ on:
   workflow_call:
 permissions:
   contents: read
+# A newer push replaces the run for an older one. A release has its own tag, so it is never replaced.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   server:
     name: Server (${{ matrix.os }}, Node ${{ matrix.node }})
@@ -22,7 +26,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      - run: npm test
+      - run: mkdir reports
+      - run: npm test -- --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/reporter.mjs --test-reporter-destination=reports/${{ matrix.os }}-${{ matrix.node }}.json
+        shell: bash # PowerShell may swallow the --
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: results-${{ matrix.os }}-${{ matrix.node }}
+          path: reports/
 
   widget:
     name: Widget (Windows)
@@ -34,7 +45,13 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm run test:widget
+      - run: mkdir reports
+      - run: powershell -NoProfile -ExecutionPolicy RemoteSigned -File test-widget/widget.ps1 -Report "$PWD\reports\widget.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: results-widget
+          path: reports/
 
   build:
     name: Build
@@ -52,4 +69,28 @@ jobs:
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
+
+  report:
+    name: Test report
+    needs: [server, widget]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: results-*
+          path: results
+          merge-multiple: true
+      - run: node scripts/report.mjs results report
+      - run: cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report
+          path: report/
           if-no-files-found: error
