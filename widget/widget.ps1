@@ -66,7 +66,7 @@ function Save-State {
     left = $window.Left; top = $window.Top; onTop = $window.Topmost
     expanded = $ui.Settings.Visibility -eq 'Visible'; sent = $sent
   }
-  try { [IO.File]::WriteAllText($StateFile, (ConvertTo-Json $state)) } catch { Write-Verbose "State not saved: $_" }
+  try { [IO.File]::WriteAllText($StateFile, (ConvertTo-Json -Depth 4 $state)) } catch { Write-Verbose "State not saved: $_" }
 }
 
 # ---- Talking to the bridge
@@ -80,6 +80,7 @@ $limit = 100
 $known = @{ volume = $null; muted = $false; app = $null; playing = $false }
 $volumeSentAt = [datetime]::MinValue
 $refreshedAt = [datetime]::MinValue
+$pressedAt = [datetime]::MinValue   # when Refresh was last pressed
 $setting = $false   # true while the code, not the person, changes a control
 $dirty = @{}
 $quitting = $false
@@ -128,7 +129,7 @@ function Receive-Lines {
       $script:reading = $null; $script:proc = $null
       $pending.Clear(); Close-Question
       Set-Dot '#FF6B6B'
-      if ($ui.Notice.Visibility -ne 'Visible') { Show-Notice 'The speaker connection stopped. Right-click and choose Refresh.' }
+      if ($ui.Notice.Visibility -ne 'Visible') { Show-Notice 'The speaker connection stopped. Press the refresh button at the top.' }
       return
     }
     $script:reading = $proc.StandardOutput.ReadLineAsync()
@@ -229,6 +230,25 @@ function Show-Media($Sessions) {
 $tones = @{ Bass = 'set_bass'; Treble = 'set_treble' }
 $switches = @{ SpaceFit = 'set_spacefit'; AutoVolume = 'set_auto_volume'; Voice = 'set_voice_amplifier'; Enhancement = 'set_voice_enhancement'; Night = 'set_night_mode' }
 $modes = @{ ModeAdaptive = 'adaptive'; ModeStandard = 'standard'; ModeMusic = 'music' }
+$presets = @{ PresetNormal = 'normal'; PresetPop = 'pop'; PresetJazz = 'jazz'; PresetClassic = 'classic' }
+$bands = 1..7 | ForEach-Object { "Band$_" }
+
+# Like the Samsung Sound app: the equalizer in Standard, bass and treble in the other modes.
+function Show-Tones($Mode) {
+  $ui.Equalizer.Visibility = if ($Mode -eq 'standard') { 'Visible' } else { 'Collapsed' }
+  $ui.Tones.Visibility = if ($Mode -eq 'standard') { 'Collapsed' } else { 'Visible' }
+}
+
+# What was last sent is a preset's name or seven levels. The levels behind a preset aren't known, so those bands are dimmed.
+function Show-Equalizer {
+  if ((Test-Pending 'set_equalizer') -or ($bands | Where-Object { $dirty[$_] })) { return }
+  $curve = $sent['set_equalizer']
+  foreach ($n in $presets.Keys) { Set-Checked $ui[$n] ($curve -is [string] -and $curve -eq $presets[$n]) }
+  for ($i = 0; $i -lt 7; $i++) {
+    Set-Slider $ui[$bands[$i]] $(if ($curve -is [array]) { $curve[$i] } else { 0 })
+    $ui[$bands[$i]].Opacity = if ($curve -is [array] -or $curve -eq 'normal') { 1 } else { 0.45 }
+  }
+}
 
 function Show-Settings {
   foreach ($n in $tones.Keys) {
@@ -250,7 +270,9 @@ function Show-Settings {
   }
   if (-not (Test-Pending 'set_sound_mode')) {
     foreach ($n in $modes.Keys) { Set-Checked $ui[$n] ($sent['set_sound_mode'] -eq $modes[$n]) }
+    Show-Tones $sent['set_sound_mode']
   }
+  Show-Equalizer
 }
 
 # ---- Actions
@@ -267,6 +289,7 @@ $onStatus = {
     return
   }
   $s = $r.text | ConvertFrom-Json
+  $ui.Refresh.ToolTip = "Get the latest from SmartThings`nLast checked at $([datetime]::Now.ToString('T'))"
   $ui.SpeakerName.Text = $s.name
   $ui.Dot.ToolTip = "Power: $($s.power)   Input: $($s.input)$(if ($s.connection -eq 'offline') { '   Offline' })"
   Set-Dot $(if ($s.power -eq 'off' -or $s.connection -eq 'offline') { '#707689' } else { '#6CCB5F' })
@@ -315,6 +338,12 @@ function Send-Setting($Tool, $Argument, $Value) {
   Invoke-Tool $Tool @{ $Argument = $Value } $onSetting @{ Tool = $Tool; Value = $Value }
 }
 
+function Send-Curve {
+  $levels = [int[]]($bands | ForEach-Object { $ui[$_].Value })
+  if (-not ($levels -ne 0)) { Send-Setting 'set_equalizer' 'preset' 'normal' }
+  else { Send-Setting 'set_equalizer' 'bands' $levels }
+}
+
 $onMute = {
   param($r, $muted)
   if ($r.error) { $known.muted = -not $muted; Show-Notice $r.text }
@@ -340,8 +369,10 @@ $sendTimer.Interval = [timespan]::FromMilliseconds(350)
 $sendTimer.Add_Tick({
     if ([Windows.Input.Mouse]::LeftButton -eq 'Pressed') { return }
     $sendTimer.Stop()
+    $curveMoved = $false
     foreach ($n in @($dirty.Keys)) {
       $dirty.Remove($n)
+      if ($bands -contains $n) { $curveMoved = $true; continue }
       $value = [int]$ui[$n].Value
       if ($n -ne 'Volume') { if ($sent[$tones[$n]] -ne $value -or $null -eq $sent[$tones[$n]]) { Send-Setting $tones[$n] 'level' $value } }
       elseif ($value -ne $known.volume -or (Test-Pending 'set_volume')) {
@@ -350,13 +381,19 @@ $sendTimer.Add_Tick({
         Invoke-Tool 'set_volume' @{ level = $value } $onVolume $value
       }
     }
+    if ($curveMoved) { Send-Curve }
   })
-foreach ($n in 'Volume', 'Bass', 'Treble') {
+foreach ($n in @('Volume', 'Bass', 'Treble') + $bands) {
   $ui[$n].Uid = $n
   $touched = {
     param($s)
     if ($setting) { return }
-    if ($s.Uid -eq 'Volume') { Show-Volume } else { $ui["$($s.Uid)Text"].Text = [string][int]$s.Value; $s.Opacity = 1 }
+    if ($s.Uid -eq 'Volume') { Show-Volume }
+    elseif ($bands -contains $s.Uid) {
+      foreach ($p in $presets.Keys) { Set-Checked $ui[$p] $false }
+      foreach ($b in $bands) { $ui[$b].Opacity = 1 }
+    }
+    else { $ui["$($s.Uid)Text"].Text = [string][int]$s.Value; $s.Opacity = 1 }
     $dirty[$s.Uid] = $true
     $sendTimer.Stop(); $sendTimer.Start()
   }
@@ -400,8 +437,16 @@ $onMode = {
   param($s)
   if ($setting) { return }
   foreach ($m in $modes.Keys) { Set-Checked $ui[$m] ($m -eq $s.Uid) }
+  Show-Tones $modes[$s.Uid]
   Send-Setting 'set_sound_mode' 'mode' $modes[$s.Uid]
 }
+$onPreset = {
+  param($s)
+  if ($setting) { return }
+  foreach ($p in $presets.Keys) { Set-Checked $ui[$p] ($p -eq $s.Uid) }
+  Send-Setting 'set_equalizer' 'preset' $presets[$s.Uid]
+}
+foreach ($n in $presets.Keys) { $ui[$n].Uid = $n; $ui[$n].Add_Checked($onPreset); $ui[$n].Add_Unchecked($onPreset) }
 foreach ($n in $switches.Keys) { $ui[$n].Uid = $n; $ui[$n].Add_Checked($onSwitch); $ui[$n].Add_Unchecked($onSwitch) }
 foreach ($n in $modes.Keys) { $ui[$n].Uid = $n; $ui[$n].Add_Checked($onMode); $ui[$n].Add_Unchecked($onMode) }
 $ui.Yes.Add_Click({ Send-Answer $true })
@@ -446,6 +491,13 @@ $ui.Pin.Add_Click({ $window.Topmost = -not $window.Topmost; Show-Pin; Save-State
 $ui.Close.Add_Click({ $window.Close() })
 $ui.MenuClose.Add_Click({ $window.Close() })
 $ui.MenuRefresh.Add_Click({ Update-Status })
+$ui.Refresh.Add_Click({
+    $script:pressedAt = [datetime]::Now
+    $ui.Refresh.IsEnabled = $false
+    $turn = New-Object Windows.Media.Animation.DoubleAnimation 0, 360, ([timespan]::FromMilliseconds(700))
+    $ui.Refresh.RenderTransform.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $turn)
+    Update-Status
+  })
 $startupLink = Join-Path ([Environment]::GetFolderPath('Startup')) $LinkName
 $ui.Card.Add_ContextMenuOpening({ $ui.MenuStartup.IsChecked = Test-Path $startupLink })
 $ui.MenuStartup.Add_Click({
@@ -494,6 +546,8 @@ $tick.Add_Tick({
     if ($showSignal.WaitOne(0)) { [void]$window.Activate() }
     # SmartThings allows 10 status reads a minute. This takes 4, which leaves room for the check after each change.
     if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 15) { Update-Status }
+    # The same limit is why the refresh button rests for a moment after each press.
+    if (-not $ui.Refresh.IsEnabled -and ([datetime]::Now - $pressedAt).TotalSeconds -gt 6) { $ui.Refresh.IsEnabled = $true }
   })
 $tick.Start()
 $window.Show()

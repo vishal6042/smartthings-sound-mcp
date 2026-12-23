@@ -18,7 +18,7 @@ test("the real server starts and lists its tools", async (t) => {
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [program("index.mjs")] }));
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["control_playback", "get_speaker_status", "list_audio_devices", "play_link", "set_auto_volume", "set_bass", "set_mute", "set_night_mode", "set_sound_mode", "set_spacefit", "set_treble", "set_voice_amplifier", "set_voice_enhancement", "set_volume"]);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["control_playback", "get_speaker_status", "list_audio_devices", "play_link", "set_auto_volume", "set_bass", "set_equalizer", "set_mute", "set_night_mode", "set_sound_mode", "set_spacefit", "set_treble", "set_voice_amplifier", "set_voice_enhancement", "set_volume"]);
 });
 
 test("the real server starts from any folder, even with bad settings, and prints only MCP messages", async (t) => {
@@ -30,7 +30,7 @@ test("the real server starts from any folder, even with bad settings, and prints
     command: process.execPath, args: [program("index.mjs")], cwd: tmpdir(), stderr: "ignore",
     env: badSettings,
   }));
-  assert.equal((await client.listTools()).tools.length, 14);
+  assert.equal((await client.listTools()).tools.length, 15);
   const r = await client.callTool({ name: "get_speaker_status", arguments: {} });
   assert.match(r.content[0].text, /must be a whole number/);
   assert.deepEqual(noise, []);

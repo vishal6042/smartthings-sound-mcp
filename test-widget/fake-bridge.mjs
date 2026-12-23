@@ -1,7 +1,8 @@
 // The widget's bridge with a stand-in speaker, for test-widget/widget.ps1. Logs what would be sent to the speaker.
 // Not in test/, because Node would run it there as a test and wait for it forever.
-// Files in the folder FAKE_DIR: "sent.log" is written; if "expired" exists, SmartThings refuses the token.
-import { appendFileSync, existsSync } from "node:fs";
+// Files in the folder FAKE_DIR: "sent.log" is written; if "expired" exists, SmartThings refuses the token;
+// "phone" holds a volume that was set on the phone.
+import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { createBridge } from "../src/bridge.mjs";
@@ -15,7 +16,11 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 async function fetch(url, init) {
   if (existsSync(join(dir, "expired"))) return json({}, 401);
   if (url.endsWith("/health")) return json({ state: "ONLINE" });
-  if (url.endsWith("/status")) return json({ components: { main } });
+  if (url.endsWith("/status")) {
+    const phone = join(dir, "phone");
+    if (existsSync(phone)) { main.audioVolume.volume.value = Number(readFileSync(phone, "utf8")); rmSync(phone); }
+    return json({ components: { main } });
+  }
   if (!url.endsWith("/commands")) {
     return json({ items: [{ deviceId: "spk", label: "Test Speaker", components: [{ id: "main", capabilities: ["audioVolume", "audioMute", "execute"].map((id) => ({ id })) }] }] });
   }

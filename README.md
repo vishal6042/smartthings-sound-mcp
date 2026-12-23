@@ -36,6 +36,7 @@ This is an unofficial project. It isn't made or supported by Samsung.
 | `set_mute` | Mutes or unmutes | SmartThings |
 | `set_bass`, `set_treble` | Sets the bass or treble from -6 to 6 | SmartThings, undocumented |
 | `set_sound_mode` | Sets the sound mode to standard, music or AI Adaptive Sound | SmartThings, undocumented |
+| `set_equalizer` | Sets a preset (normal, pop, jazz, classic) or your own curve of seven bands, for the standard sound mode | SmartThings, undocumented |
 | `set_spacefit` | Turns SpaceFit Sound Pro on or off | SmartThings, undocumented |
 | `set_auto_volume` | Turns Auto Volume on or off | SmartThings, undocumented |
 | `set_voice_amplifier` | Turns Active Voice Amplifier Pro on or off | SmartThings, undocumented |
@@ -114,10 +115,10 @@ npm run widget
 This puts a **Speaker widget** shortcut on your desktop and starts it. It needs nothing beyond the setup above.
 
 - Drag it anywhere. It remembers its place and stays visible when you show the desktop (Win+D).
-- Point at it to see the pin, which keeps it on top of other windows, and the close button. The sliders icon opens the sound settings, in the order of the Samsung Sound app. Point at an icon to see its name.
+- Point at it to see the pin, which keeps it on top of other windows, and the close button. The sliders icon opens the sound settings, in the order of the Samsung Sound app. Point at an icon to see its name. In Standard it shows the equalizer, and in the other sound modes bass and treble.
 - Right-click it to refresh, start it with Windows, or close it.
 - It follows the same volume limit, marked by a small dot. Above it, the volume bar turns orange and the widget asks you first.
-- Volume, mute, power and playback follow changes made elsewhere, such as on your phone. The widget checks every 15 seconds, and when you point at it.
+- Volume, mute, power and playback follow changes made elsewhere, such as on your phone. The widget checks every 15 seconds, when you point at it, and when you press the refresh button.
 - Bass, treble, sound mode and the on/off settings show what the widget last sent. Changes made on your phone don't show, because SmartThings doesn't report these. One that was never set here has a dashed ring, or `?`.
 - When the token expires, it shows **Get token** and **Paste token** buttons. Paste token saves the copied token to `token.txt`.
 

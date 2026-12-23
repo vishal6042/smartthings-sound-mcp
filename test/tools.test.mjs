@@ -19,6 +19,7 @@ const EXAMPLES = {
   set_spacefit: [{ on: true }, /^SpaceFit Sound Pro on was sent/],
   set_auto_volume: [{ on: false }, /^Auto Volume off was sent/],
   set_sound_mode: [{ mode: "music" }, /^Sound mode music was sent/],
+  set_equalizer: [{ preset: "jazz" }, /^Equalizer jazz was sent/],
   control_playback: [{ action: "pause" }, 'Player confirmed "pause". It is now paused.'],
   play_link: [{ url: "https://example.com/a.mp3" }, 'The link was sent to "Studio" at volume 20.'],
 };
