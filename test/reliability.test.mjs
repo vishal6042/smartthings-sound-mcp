@@ -151,7 +151,7 @@ test("tool inputs avoid what some AI apps refuse", async () => {
 });
 
 async function folder(files) {
-  const path = await mkdtemp(join(tmpdir(), "smartthings-mcp-"));
+  const path = await mkdtemp(join(tmpdir(), "smartthings-sound-mcp-"));
   for (const [name, content] of Object.entries(files)) await writeFile(join(path, name), content);
   return { root: pathToFileURL(`${path}/`), path, done: () => rm(path, { recursive: true }) };
 }

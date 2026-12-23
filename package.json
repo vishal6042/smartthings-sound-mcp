@@ -11,11 +11,11 @@
     "speaker",
     "soundbar"
   ],
-  "homepage": "https://github.com/vishal6042/smartthings-mcp#readme",
-  "bugs": "https://github.com/vishal6042/smartthings-mcp/issues",
+  "homepage": "https://github.com/vishal6042/smartthings-sound-mcp#readme",
+  "bugs": "https://github.com/vishal6042/smartthings-sound-mcp/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vishal6042/smartthings-mcp.git"
+    "url": "git+https://github.com/vishal6042/smartthings-sound-mcp.git"
   },
   "license": "MIT",
   "type": "module",

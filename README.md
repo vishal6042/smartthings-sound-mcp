@@ -41,12 +41,12 @@ This is an unofficial project. It isn't made or supported by Samsung.
 1. Get the code and install it:
 
    ```
-   git clone https://github.com/vishal6042/smartthings-mcp.git
-   cd smartthings-mcp
+   git clone https://github.com/vishal6042/smartthings-sound-mcp.git
+   cd smartthings-sound-mcp
    npm install
    ```
 
-   Or download the zip from [Releases](https://github.com/vishal6042/smartthings-mcp/releases), which needs no `npm install`. On Windows, right-click the zip, choose **Properties**, tick **Unblock**, then extract it. Otherwise Windows blocks the playback and widget scripts.
+   Or download the zip from [Releases](https://github.com/vishal6042/smartthings-sound-mcp/releases), which needs no `npm install`. On Windows, right-click the zip, choose **Properties**, tick **Unblock**, then extract it. Otherwise Windows blocks the playback and widget scripts.
 
 2. Create a token at https://account.smartthings.com/tokens. Allow it to list, see and control devices.
 3. In the project folder, create a file called `token.txt` with the token as its only line. Git ignores this file. Never share it or paste the token into a chat.
@@ -74,7 +74,7 @@ Add this to the app's MCP settings, with the full path to your copy. In VS Code'
   "mcpServers": {
     "smartthings-sound": {
       "command": "node",
-      "args": ["C:/path/to/smartthings-mcp/index.mjs"],
+      "args": ["C:/path/to/smartthings-sound-mcp/index.mjs"],
       "env": { "SMARTTHINGS_SPEAKER": "Music Studio" }
     }
   }
