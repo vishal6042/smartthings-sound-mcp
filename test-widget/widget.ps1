@@ -11,6 +11,7 @@ $sentLog = Join-Path $dir 'sent.log'
 $stateFile = Join-Path $dir 'state.json'
 $errors = Join-Path $dir 'errors.txt'
 $failed = 0
+$failures = @()
 
 function Get-Window { $h = [Test.Native]::FindWindow([NullString]::Value, $title); if ($h -ne [IntPtr]::Zero) { $UIA::FromHandle($h) } }
 function Get-Control($Id) { (Get-Window).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, $Id)) }
@@ -21,14 +22,15 @@ function Switch-Button($Id) { (Get-Control $Id).GetCurrentPattern([Windows.Autom
 function Set-Slider($Id, $Value) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($Value) }
 function Test-Sent($Line) { (Test-Path $sentLog) -and @(Get-Content $sentLog) -contains $Line }
 
-# Passes as soon as the check is true, and fails if that takes more than 15 seconds.
-function Assert-Soon($What, [scriptblock]$Check) {
+# Passes as soon as the check is true, and fails if that takes too long.
+function Assert-Soon($What, [scriptblock]$Check, $Seconds = 15) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
-  while ($watch.Elapsed.TotalSeconds -lt 15) {
-    try { if (& $Check) { "ok    $What"; return } } catch { }
+  while ($watch.Elapsed.TotalSeconds -lt $Seconds) {
+    try { if (& $Check) { "ok    $What ($([int]$watch.ElapsedMilliseconds) ms)"; return } } catch { }
     Start-Sleep -Milliseconds 50
   }
   $script:failed++
+  $script:failures += $What
   "FAIL  $What"
 }
 
@@ -37,7 +39,7 @@ $widget = Start-Process powershell.exe -PassThru -WindowStyle Hidden -RedirectSt
   "-NoProfile -Sta -ExecutionPolicy RemoteSigned -File `"$PSScriptRoot\..\widget\widget.ps1`" -Bridge `"$PSScriptRoot\fake-bridge.mjs`" -StateFile `"$stateFile`" -Name `"$title`"")
 [void]$widget.Handle   # keeps the exit code readable
 try {
-  Assert-Soon 'opens and shows the speaker' { (Get-Label 'SpeakerName') -eq 'Test Speaker' -and (Get-Label 'VolumeText') -eq '15' }
+  Assert-Soon 'opens and shows the speaker' { (Get-Label 'SpeakerName') -eq 'Test Speaker' -and (Get-Label 'VolumeText') -eq '15' } 60   # the first start on a fresh PC is slow
   Assert-Soon 'shows what is playing' { (Get-Label 'Track') -eq 'Test song' }
   if ($failed) { throw 'The widget did not start.' }
   $height = Get-Height
@@ -83,10 +85,18 @@ try {
   Assert-Soon 'closes' { $widget.HasExited -and $widget.ExitCode -eq 0 }
   Assert-Soon 'leaves no process behind' { -not (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*fake-bridge.mjs*' }) }
 }
-catch { $failed++; "FAIL  $_" }
+catch { $failed++; $failures += "$_"; "FAIL  $_" }
 finally {
+  if ($failed) {
+    $window = Get-Window
+    $details = @("Failed: $($failures -join '; ')", "Widget running: $(-not $widget.HasExited), window: $([bool]$window), session: $((Get-Process -Id $PID).SessionId)")
+    try { $details += "Speaker: $(Get-Label 'SpeakerName'), volume: $(Get-Label 'VolumeText'), notice: $(Get-Label 'NoticeText')" } catch { $details += "Reading it: $_" }
+    if (Test-Path $errors) { $details += [IO.File]::ReadAllText($errors) }
+    $details
+    # GitHub shows this on the run's page.
+    if ($env:GITHUB_ACTIONS) { "::error title=Widget test::$(($details -join [char]10) -replace '%', '%25' -replace [char]13, '' -replace [char]10, '%0A')" }
+  }
   if (-not $widget.HasExited) { Stop-Process -Id $widget.Id -Force }
-  if ($failed) { Get-Content $errors, $sentLog -ErrorAction SilentlyContinue }
   Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
 }
 if ($failed) { "$failed failed"; exit 1 }
