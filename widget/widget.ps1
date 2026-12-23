@@ -232,6 +232,13 @@ $switches = @{ SpaceFit = 'set_spacefit'; AutoVolume = 'set_auto_volume'; Voice 
 $modes = @{ ModeAdaptive = 'adaptive'; ModeStandard = 'standard'; ModeMusic = 'music' }
 $presets = @{ PresetNormal = 'normal'; PresetPop = 'pop'; PresetJazz = 'jazz'; PresetClassic = 'classic' }
 $bands = 1..7 | ForEach-Object { "Band$_" }
+# The levels behind each preset, as the Samsung Sound app shows them for a Music Studio 5
+$curves = @{
+  normal  = 0, 0, 0, 0, 0, 0, 0
+  pop     = 0, -3, 3, 1, -5, 0, 0
+  jazz    = 0, 0, 2, 4, 0, 0, 0
+  classic = 2, 0, 0, 5, 0, 1, 0
+}
 
 # Like the Samsung Sound app: the equalizer in Standard, bass and treble in the other modes.
 function Show-Tones($Mode) {
@@ -239,15 +246,20 @@ function Show-Tones($Mode) {
   $ui.Tones.Visibility = if ($Mode -eq 'standard') { 'Collapsed' } else { 'Visible' }
 }
 
-# What was last sent is a preset's name or seven levels. The levels behind a preset aren't known, so those bands are dimmed.
+# Dimmed while the levels aren't known
+function Show-Curve($Levels) {
+  for ($i = 0; $i -lt 7; $i++) {
+    Set-Slider $ui[$bands[$i]] $(if ($Levels) { $Levels[$i] } else { 0 })
+    $ui[$bands[$i]].Opacity = if ($Levels) { 1 } else { 0.45 }
+  }
+}
+
+# What was last sent is a preset's name or seven levels.
 function Show-Equalizer {
   if ((Test-Pending 'set_equalizer') -or ($bands | Where-Object { $dirty[$_] })) { return }
   $curve = $sent['set_equalizer']
   foreach ($n in $presets.Keys) { Set-Checked $ui[$n] ($curve -is [string] -and $curve -eq $presets[$n]) }
-  for ($i = 0; $i -lt 7; $i++) {
-    Set-Slider $ui[$bands[$i]] $(if ($curve -is [array]) { $curve[$i] } else { 0 })
-    $ui[$bands[$i]].Opacity = if ($curve -is [array] -or $curve -eq 'normal') { 1 } else { 0.45 }
-  }
+  Show-Curve $(if ($curve -is [string]) { $curves[$curve] } else { $curve })
 }
 
 function Show-Settings {
@@ -444,6 +456,8 @@ $onPreset = {
   param($s)
   if ($setting) { return }
   foreach ($p in $presets.Keys) { Set-Checked $ui[$p] ($p -eq $s.Uid) }
+  foreach ($b in $bands) { $dirty.Remove($b) }   # the preset replaces a band that was just moved
+  Show-Curve $curves[$presets[$s.Uid]]
   Send-Setting 'set_equalizer' 'preset' $presets[$s.Uid]
 }
 foreach ($n in $presets.Keys) { $ui[$n].Uid = $n; $ui[$n].Add_Checked($onPreset); $ui[$n].Add_Unchecked($onPreset) }

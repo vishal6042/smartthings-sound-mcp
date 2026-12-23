@@ -25,6 +25,7 @@ function Get-Height { (Get-Window).Current.BoundingRectangle.Height }
 function Invoke-Button($Id) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Switch-Button($Id) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
 function Set-Slider($Id, $Value) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($Value) }
+function Get-Curve { (1..7 | ForEach-Object { (Get-Control "Band$_").GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value }) -join ' ' }
 function Test-Sent($Line) { (Test-Path $sentLog) -and @(Get-Content $sentLog) -contains $Line }
 
 # Passes as soon as the check is true, and fails if that takes too long.
@@ -79,12 +80,19 @@ try {
   Assert-Soon 'sets treble' { Test-Sent 'execute /sec/networkaudio/tone x.com.samsung.networkaudio.treble=-2' }
   Switch-Button 'ModeStandard'
   Assert-Soon 'Standard shows the equalizer instead of bass and treble' { (Test-Shown 'Band1') -and -not (Test-Shown 'Bass') }
+  Switch-Button 'PresetPop'
+  Assert-Soon 'Pop shows its own levels' { (Get-Curve) -eq '0 -3 3 1 -5 0 0' }
+  Switch-Button 'PresetClassic'
+  Assert-Soon 'Classic shows its own levels' { (Get-Curve) -eq '2 0 0 5 0 1 0' }
+  Switch-Button 'PresetNormal'
+  Assert-Soon 'Normal is flat' { (Get-Curve) -eq '0 0 0 0 0 0 0' }
   Switch-Button 'PresetJazz'
   Assert-Soon 'sets a preset' { Test-Sent 'execute /sec/networkaudio/eq x.com.samsung.networkaudio.EQname=JAZZ=x.com.samsung.networkaudio.action=setEQmode' }
   Assert-Soon 'remembers the preset' { ([IO.File]::ReadAllText($stateFile) | ConvertFrom-Json).sent.set_equalizer -eq 'jazz' }
+  Assert-Soon 'Jazz shows its own levels' { (Get-Curve) -eq '0 0 2 4 0 0 0' }
   Set-Slider 'Band7' 4
-  Assert-Soon 'sets a curve' { Test-Sent 'execute /sec/networkaudio/eq x.com.samsung.networkaudio.EQname=NONE=x.com.samsung.networkaudio.EQband=0,0,0,0,0,0,4=x.com.samsung.networkaudio.action=setEQvalue' }
-  Assert-Soon 'remembers the curve' { "$(([IO.File]::ReadAllText($stateFile) | ConvertFrom-Json).sent.set_equalizer)" -eq '0 0 0 0 0 0 4' }
+  Assert-Soon 'a moved band keeps the rest of the preset' { Test-Sent 'execute /sec/networkaudio/eq x.com.samsung.networkaudio.EQname=NONE=x.com.samsung.networkaudio.EQband=0,0,2,4,0,0,4=x.com.samsung.networkaudio.action=setEQvalue' }
+  Assert-Soon 'remembers the curve' { "$(([IO.File]::ReadAllText($stateFile) | ConvertFrom-Json).sent.set_equalizer)" -eq '0 0 2 4 0 0 4' }
   Switch-Button 'ModeMusic'
   Assert-Soon 'sets the sound mode' { Test-Sent 'execute /sec/networkaudio/soundmode x.com.samsung.networkaudio.soundmode=music' }
   Assert-Soon 'Music shows bass and treble again' { (Test-Shown 'Bass') -and -not (Test-Shown 'Band1') }
