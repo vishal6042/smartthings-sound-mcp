@@ -1,6 +1,6 @@
 {
   "name": "smartthings-sound-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Lets an AI agent control one Samsung speaker through SmartThings, within limits you set.",
   "keywords": [
     "mcp",
