@@ -453,7 +453,7 @@ $ui.MenuStartup.Add_Click({
     elseif (Test-Path $startupLink) { Remove-Item $startupLink }
   })
 # Looking at the widget is a good moment to catch changes made on the phone.
-$window.Add_MouseEnter({ if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 3) { Update-Status } })
+$window.Add_MouseEnter({ if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 10) { Update-Status } })
 
 $window.Add_SizeChanged({
     $e = $args[1]
@@ -492,7 +492,7 @@ $tick.Interval = [timespan]::FromMilliseconds(100)
 $tick.Add_Tick({
     Receive-Lines
     if ($showSignal.WaitOne(0)) { [void]$window.Activate() }
-    # Often enough to follow the phone, and far below SmartThings' limit.
+    # SmartThings allows 10 status reads a minute. This takes 4, which leaves room for the check after each change.
     if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 15) { Update-Status }
   })
 $tick.Start()
