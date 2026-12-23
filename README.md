@@ -45,7 +45,7 @@ This is an unofficial project. It isn't made or supported by Samsung.
 | `play_link` | Plays an audio file from a web address | SmartThings |
 | `list_audio_devices` | Lists devices with volume control, for setup | SmartThings |
 
-`play_link`, `set_voice_enhancement` and the "previous" action haven't been confirmed on a real speaker yet.
+`play_link` and the "previous" action haven't been tried on a real speaker yet.
 
 ## What you need
 
