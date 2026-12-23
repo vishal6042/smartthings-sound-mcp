@@ -6,8 +6,8 @@ const TONES = [
   { tone: "bass", label: "Bass", sounds: "low", other: "treble" },
   { tone: "treble", label: "Treble", sounds: "high", other: "bass" },
 ];
-// Samsung doesn't document these addresses. Each control was seen or heard to work on a Music Studio 5 (LS50H),
-// except Voice Enhancement, which the speaker accepts but nobody has checked yet. Labels are the Samsung Sound app's.
+// Samsung doesn't document these addresses. Each control was seen or heard to work on a Music Studio 5 (LS50H).
+// Labels are the Samsung Sound app's.
 const SWITCHES = [
   {
     name: "set_spacefit", label: "SpaceFit Sound Pro", address: "av/soundsetting", field: "spacefitsound",
@@ -30,7 +30,8 @@ const SWITCHES = [
     purpose: "It softens loud sounds but keeps speech clear. Use it for listening late without disturbing others. To even out loudness between songs at any hour, use set_auto_volume.",
   },
 ];
-const MODES = new Map([["standard", "standard"], ["music", "music"], ["adaptive", "adaptive sound"]]);
+// The speaker's own names, capitals included. It ignores any other, such as the "adaptive sound" of older soundbars, and still answers "completed".
+const MODES = new Map([["standard", "standard"], ["music", "music"], ["adaptive", "AI adaptive sound"]]);
 const UNCONFIRMED = "The answer says what was sent, not that it worked; if SmartThings refuses the command, it is an error that says why. SmartThings allows about 10 commands a minute.";
 
 export function addSoundTools({ tool, speaker }) {

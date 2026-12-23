@@ -4,6 +4,7 @@
 
 - **Widget:** a new look with icons in place of most labels, in the order and with the names of the Samsung Sound app. The volume bar marks your volume limit.
 - **Widget:** follows volume, mute, power and playback changes made elsewhere every 15 seconds instead of every minute. Sliders can be dragged from anywhere.
+- **Fixed:** AI Adaptive Sound did nothing. The Music Studio 5 expects a different name for it than Samsung's soundbars.
 - **New tool:** `set_voice_enhancement`, also in the widget.
 - **Renamed tool:** `speaker_status` is now `get_speaker_status`, so every tool name starts with a verb. If your MCP app remembers permissions by name, it will ask again.
 - **Clearer tools:** every description now says when to use the tool, what to use instead and what happens on a refusal, and every input is explained.

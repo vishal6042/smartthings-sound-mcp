@@ -119,7 +119,7 @@ test("sound mode uses the speaker's own names and refuses others", async () => {
   const s = await setup();
   assert.equal((await s.call("set_sound_mode", { mode: "game" })).error, true);
   for (const mode of ["adaptive", "standard", "music"]) assert.match((await s.call("set_sound_mode", { mode })).text, /isn't confirmed/);
-  assert.deepEqual(s.sent, ["adaptive sound", "standard", "music"].map((v) => ["spk", "execute", "execute", "/sec/networkaudio/soundmode", { "x.com.samsung.networkaudio.soundmode": v }]));
+  assert.deepEqual(s.sent, ["AI adaptive sound", "standard", "music"].map((v) => ["spk", "execute", "execute", "/sec/networkaudio/soundmode", { "x.com.samsung.networkaudio.soundmode": v }]));
 });
 
 test("a control the speaker lacks is explained, not sent", async () => {
