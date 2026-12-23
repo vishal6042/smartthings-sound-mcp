@@ -34,12 +34,24 @@ async function readLogin({ login }) {
   }
 }
 
-/** True for one program at a time. SmartThings' tool gives the place back when it ends; one left behind by a crash doesn't count. */
+/** Makes a file. True for only one program, even if several try at once. */
+const isFirst = (file) => writeFile(file, "", { flag: "wx" }).then(() => true, () => false);
+
+/** True for one program at a time. SmartThings' tool gives the place back when it ends. */
 async function take({ data, busy }) {
   await mkdir(data, { recursive: true });
+  return (await isFirst(busy)) || ((await freeAfterCrash(busy)) && isFirst(busy));
+}
+
+/**
+ * Frees a place that a crash left behind. Only the first program to name its exact time may do that. Otherwise a slower
+ * one could remove the place that another has just taken, and both would renew the same login.
+ */
+async function freeAfterCrash(busy) {
   const since = await stat(busy).then((s) => s.mtimeMs, () => Date.now());
-  if (Date.now() - since > SIGN_IN_MS) await rm(busy, { force: true });
-  return writeFile(busy, "", { flag: "wx" }).then(() => true, () => false);
+  if (Date.now() - since <= SIGN_IN_MS || !(await isFirst(`${busy}-${since}`))) return false;
+  await rm(busy, { force: true });
+  return true;
 }
 
 /** Starts SmartThings' tool, and settles when it ends. A renewal may outlive this program. */
