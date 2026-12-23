@@ -1,4 +1,4 @@
-# GitHub often has no free Mac, so this runs beside the other checks and never holds up a merge or a release.
+# GitHub can be short of Macs, so this runs beside the other checks and never holds up a merge or a release.
 name: macOS
 on:
   push:
@@ -9,7 +9,8 @@ permissions:
   contents: read
 jobs:
   server:
-    runs-on: macos-latest
+    # Intel, because the queue for macos-latest (Apple silicon) can outlast the 15 minutes GitHub waits.
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
