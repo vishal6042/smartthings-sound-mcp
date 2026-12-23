@@ -85,6 +85,7 @@ $setting = $false   # true while the code, not the person, changes a control
 $dirty = @{}
 $quitting = $false
 $statusFailed = $false
+$signInProblem = ''   # why the last sign-in failed
 
 function Start-Bridge {
   $info = New-Object Diagnostics.ProcessStartInfo 'node', "`"$Bridge`""
@@ -148,10 +149,14 @@ function Set-Dot($Color) { $ui.Dot.Fill = [Windows.Media.BrushConverter]::new().
 
 function Show-Notice($Text) {
   if ($question) { return }   # never replace a question that waits for an answer
-  $needsToken = $Text -match '\btoken\b'
-  $ui.NoticeText.Text = if ($needsToken) { 'SmartThings needs a new token. Create one that can list, see and control devices, copy it, then choose Paste token.' } else { $Text }
+  $needsLogin = $Text -match '\btoken\b|sign.in'
+  $signingIn = $needsLogin -and (Test-Pending 'signin')
+  $ui.NoticeText.Text = if ($signingIn) { 'Sign in on the page that opens in your browser, with the Samsung account your speaker is on. The first time, it can take a minute to open.' }
+  elseif ($needsLogin -and $signInProblem) { $signInProblem }
+  elseif ($needsLogin) { 'SmartThings needs you to sign in. You do this once, and the login then renews itself.' }
+  else { $Text }
   $ui.NoticeText.ToolTip = $Text
-  $ui.TokenHelp.Visibility = if ($needsToken) { 'Visible' } else { 'Collapsed' }
+  $ui.TokenHelp.Visibility = if ($needsLogin -and -not $signingIn) { 'Visible' } else { 'Collapsed' }
   $ui.Question.Visibility = 'Collapsed'
   $ui.Notice.Visibility = 'Visible'
 }
@@ -296,7 +301,7 @@ $onStatus = {
     Set-Dot '#FF6B6B'
     $script:statusFailed = $true
     Show-Notice $r.text
-    # Playback needs no token, so it keeps working.
+    # Playback needs no login, so it keeps working.
     Invoke-Tool 'media' @{} $onMedia
     return
   }
@@ -465,6 +470,17 @@ foreach ($n in $switches.Keys) { $ui[$n].Uid = $n; $ui[$n].Add_Checked($onSwitch
 foreach ($n in $modes.Keys) { $ui[$n].Uid = $n; $ui[$n].Add_Checked($onMode); $ui[$n].Add_Unchecked($onMode) }
 $ui.Yes.Add_Click({ Send-Answer $true })
 $ui.No.Add_Click({ Send-Answer $false })
+$onSignIn = {
+  param($r)
+  $script:signInProblem = if ($r.error) { $r.text } else { '' }
+  if ($r.error) { Show-Notice $r.text }
+  else { Hide-Notice; Update-Status }
+}
+$ui.SignIn.Add_Click({
+    $script:signInProblem = ''
+    Invoke-Tool 'signin' @{} $onSignIn
+    if (Test-Pending 'signin') { Show-Notice 'sign in' }
+  })
 $ui.GetToken.Add_Click({ Start-Process 'https://account.smartthings.com/tokens' })
 $ui.PasteToken.Add_Click({
     $token = [Windows.Clipboard]::GetText().Trim()
@@ -473,6 +489,8 @@ $ui.PasteToken.Add_Click({
       return
     }
     [IO.File]::WriteAllText((Join-Path $Root 'token.txt'), $token)
+    # These buttons show only when SmartThings refuses the login, which would otherwise still be used first.
+    Remove-Item (Join-Path $Root 'signin\data\login.json') -ErrorAction Ignore
     $ui.NoticeText.Text = 'Token saved. Checking...'
     Update-Status
   })

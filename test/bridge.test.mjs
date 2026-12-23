@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { createBridge } from "../src/bridge.mjs";
 
 /** The bridge with stand-ins for SmartThings and Windows. `answer` replies to an approval question. */
-async function setup({ answer, token = "t0ken" } = {}) {
+// The stand-in for signing in is always there, so that no planted bug can open a real sign-in page.
+async function setup({ answer, token = "t0ken", signIn = async () => "not asked for" } = {}) {
   const out = [], sent = [];
   let volume = 15;
   const fetch = async (url, init) => {
@@ -24,6 +25,7 @@ async function setup({ answer, token = "t0ken" } = {}) {
     },
     config: { speaker: "music", maxVolume: 40 },
     getToken: async () => token,
+    signIn,
     fetch,
     pcMedia: { list: async () => [{ app: "Chrome", status: "Playing", title: "Song" }] },
     settleMs: 0,
@@ -53,6 +55,15 @@ test("values for one setting are sent in the order they were chosen", async () =
   const b = await setup();
   await Promise.all([1, 2, 3].map((level) => b.handle({ id: level, tool: "set_bass", args: { level } })));
   assert.deepEqual(b.sent.map((s) => Object.values(s[2])[0]), [1, 2, 3]);
+});
+
+test("the widget can start a sign-in, and hears how it ended", async () => {
+  const good = await setup({ signIn: async () => "You're signed in." });
+  await good.handle({ id: 1, tool: "signin" });
+  assert.deepEqual(good.out, [{ id: 1, error: false, text: "You're signed in." }]);
+  const bad = await setup({ signIn: async () => { throw new Error("The sign-in wasn't finished."); } });
+  await bad.handle({ id: 2, tool: "signin" });
+  assert.deepEqual(bad.out, [{ id: 2, error: true, text: "The sign-in wasn't finished." }]);
 });
 
 test("playback is listed without a token, while other tools report the problem", async () => {

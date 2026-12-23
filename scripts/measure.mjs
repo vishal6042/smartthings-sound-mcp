@@ -37,6 +37,7 @@ await Promise.all([
   run("npx depcruise src index.mjs widget test test-support scripts --output-type json", "dependencies.json"),
   run("npx jscpd src index.mjs widget scripts --reporters json --output reports"),
   run("npm audit --json", "audit.json"),
+  run("npm audit --json --prefix signin", "audit-signin.json"),
   run("npx c8 --reporter json-summary --reporter text node --test --test-reporter=./scripts/reporter.mjs --test-reporter-destination=reports/tests.json", "coverage.txt"),
 ]);
 // Alone, because it is heavy. On a developer's PC it leaves half of the processor free.

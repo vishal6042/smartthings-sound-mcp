@@ -50,9 +50,9 @@ This is an unofficial project. It isn't made or supported by Samsung.
 
 ## What you need
 
-- Node.js 20 or later
+- Node.js 24 or later. The server itself also runs on 20 and 22, but signing in doesn't.
 - A speaker already added in the SmartThings app
-- A SmartThings personal access token
+- The Samsung account that the speaker is on
 - Windows, for `control_playback` and the desktop widget only
 
 ## Set up
@@ -67,10 +67,15 @@ This is an unofficial project. It isn't made or supported by Samsung.
 
    Or download the zip from [Releases](https://github.com/vishal6042/smartthings-sound-mcp/releases), which needs no `npm install`. On Windows, right-click the zip, choose **Properties**, tick **Unblock**, then extract it. Otherwise Windows blocks the playback and widget scripts.
 
-2. Create a token at https://account.smartthings.com/tokens. Allow it to list, see and control devices.
-3. In the project folder, create a file called `token.txt` with the token as its only line. Git ignores this file. Never share it or paste the token into a chat.
-4. In `config.json`, set `speaker` to part of your speaker's name in SmartThings. The zip has no `config.json`, so create one: `{ "speaker": "Music Studio", "maxVolume": 40 }`.
-5. Check that it works. This changes nothing on the speaker:
+2. Sign in to SmartThings:
+
+   ```
+   npm run signin
+   ```
+
+   This opens a SmartThings page in your browser. You do it once, and the login then renews itself. See [How signing in works](#how-signing-in-works).
+3. In `config.json`, set `speaker` to part of your speaker's name in SmartThings. The zip has no `config.json`, so create one: `{ "speaker": "Music Studio", "maxVolume": 40 }`.
+4. Check that it works. This changes nothing on the speaker:
 
    ```
    npm run check
@@ -120,11 +125,24 @@ This puts a **Speaker widget** shortcut on your desktop and starts it. It needs 
 - It follows the same volume limit, marked by a small dot. Above it, the volume bar turns orange and the widget asks you first.
 - Volume, mute, power and playback follow changes made elsewhere, such as on your phone. The widget checks every 15 seconds, when you point at it, and when you press the refresh button.
 - Bass, treble, sound mode and the on/off settings show what the widget last sent. Changes made on your phone don't show, even after a refresh, because SmartThings doesn't report these. Changes made in the widget do show in the phone app. One that was never set here has a dashed ring, or `?`.
-- When the token expires, it shows **Get token** and **Paste token** buttons. Paste token saves the copied token to `token.txt`.
+- If SmartThings needs you to sign in, it shows a **Sign in** button. **Get token** and **Paste token** are for using a token instead. Paste token saves the copied token to `token.txt`.
 
-### When the token expires
+### How signing in works
 
-SmartThings personal access tokens last 24 hours. Replace the line in `token.txt` with a new one. No restart is needed. Playback control keeps working without a token.
+The server uses the sign-in of SmartThings' own [command-line tool](https://github.com/SmartThingsCommunity/smartthings-cli), which it downloads the first time you sign in. SmartThings gives a login that lasts 24 hours. The server lets that tool renew it in the last 45 minutes, or later if the PC was off, so you don't notice. If SmartThings ever refuses to renew it, the sign-in page opens again.
+
+- **The login can control every device in your SmartThings account**, not only the speaker. The server itself uses it only for the speaker you chose.
+- It is saved unencrypted in `signin/data`. Git ignores that folder. Never share it.
+- To sign out, delete `signin/data`.
+- It depends on SmartThings keeping that tool free to use.
+
+### Using a token instead
+
+Create a token at https://account.smartthings.com/tokens and allow it to list, see and control devices. Save it as the only line of a file called `token.txt` in the project folder. Git ignores this file. Never share it or paste the token into a chat.
+
+Tokens last 24 hours, so you have to replace that line every day. No restart is needed. If you are also signed in, the login is used, and the token is the backup.
+
+Playback control works without either.
 
 ## Settings
 
@@ -156,8 +174,8 @@ The server enforces the speaker choice and the volume limit, not the AI. Two thi
 
 | Problem | What to do |
 |---|---|
-| "No SmartThings token found" | Create `token.txt` in the project folder, with the token on one line |
-| The token is refused | It has probably expired. Create a new one and replace the line in `token.txt` |
+| "No SmartThings token found" or "SmartThings needs you to sign in again" | Run `npm run signin` in the project folder |
+| The token is refused | Run `npm run signin`. If you use a token instead, it has probably expired: replace the line in `token.txt` |
 | "The settings need fixing" or "config.json can't be read" | Correct the setting it names, then restart the server |
 | "SmartThings is limiting requests" | Wait for the time it gives |
 | No device matches, or more than one does | Run `npm run check`, then put a more exact name in `config.json` and restart the server |
@@ -218,6 +236,7 @@ Publishing to npm is off until it is set up once: publish the first version by h
 | `src/smartthings.mjs` | Requests to SmartThings |
 | `src/pc-media.mjs`, `src/pc-media.ps1` | Playback on Windows |
 | `src/settings.mjs` | Reads the settings and token |
+| `src/login.mjs`, `signin/` | Signs in to SmartThings and renews the login |
 | `src/check.mjs` | The setup check |
 | `widget/widget.ps1`, `widget/widget.xaml` | The desktop widget and its layout |
 | `src/bridge.mjs`, `widget/bridge.mjs` | Connect the widget to the same tools and limits |

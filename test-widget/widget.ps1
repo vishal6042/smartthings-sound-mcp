@@ -106,7 +106,13 @@ try {
 
   [IO.File]::WriteAllText((Join-Path $dir 'expired'), '')
   Set-Slider 'Volume' 20
-  Assert-Soon 'offers a new token when the old one is refused' { (Get-Label 'NoticeText') -match 'needs a new token' -and (Get-Control 'PasteToken') }
+  Assert-Soon 'asks to sign in when SmartThings refuses the login' { (Get-Label 'NoticeText') -match 'needs you to sign in' -and (Test-Shown 'SignIn') -and (Test-Shown 'PasteToken') }
+  [IO.File]::WriteAllText((Join-Path $dir 'unfinished'), '')
+  Invoke-Button 'SignIn'
+  Assert-Soon 'says what to do while signing in' { (Get-Label 'NoticeText') -match 'page that opens in your browser' -and -not (Test-Shown 'SignIn') }
+  Assert-Soon 'says why a sign-in failed, and offers it again' { (Get-Label 'NoticeText') -match "wasn't finished" -and (Test-Shown 'SignIn') }
+  Invoke-Button 'SignIn'
+  Assert-Soon 'works again after signing in' { -not (Test-Shown 'NoticeText') -and -not (Test-Path (Join-Path $dir 'expired')) }
 
   Invoke-Button 'Close'
   Assert-Soon 'closes' { $widget.HasExited -and $widget.ExitCode -eq 0 }
@@ -118,7 +124,8 @@ finally {
     $window = Get-Window
     $details = @("Failed: $($failures -join '; ')", "Widget running: $(-not $widget.HasExited), window: $([bool]$window), session: $((Get-Process -Id $PID).SessionId)")
     try { $details += "Speaker: $(Get-Label 'SpeakerName'), volume: $(Get-Label 'VolumeText'), notice: $(Get-Label 'NoticeText')" } catch { $details += "Reading it: $_" }
-    if (Test-Path $errors) { $details += [IO.File]::ReadAllText($errors) }
+    # Get-Content also reads a file that the widget still writes to.
+    if (Test-Path $errors) { $details += Get-Content $errors -Raw }
     $details
     # GitHub shows this on the run's page.
     if ($env:GITHUB_ACTIONS) { "::error title=Widget test::$(($details -join [char]10) -replace '%', '%25' -replace [char]13, '' -replace [char]10, '%0A')" }

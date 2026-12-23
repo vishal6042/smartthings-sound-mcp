@@ -7,7 +7,7 @@ const LONGEST_WAIT_MS = 5_000;
 const MAX_PAGES = 50;
 
 export const TOKEN_HELP =
-  "Create a new token at https://account.smartthings.com/tokens and save it as the only line in token.txt (or the file named by SMARTTHINGS_TOKEN_FILE). Tokens last 24 hours. No restart is needed. If the token is in the MCP app's settings instead, change it there and restart the app.";
+  `Run "npm run signin" in the server's folder to sign in once; that login renews itself. Or create a token, which lasts 24 hours, at https://account.smartthings.com/tokens and save it as the only line in token.txt (or the file named by SMARTTHINGS_TOKEN_FILE). No restart is needed. If the token is in the MCP app's settings instead, change it there and restart the app.`;
 
 const capabilitiesOf = (device) =>
   (device.components?.find((c) => c.id === "main")?.capabilities ?? []).map((c) => c.id);
