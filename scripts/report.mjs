@@ -11,6 +11,7 @@ const KINDS = {
   "setup.test.mjs": ["Setup check and playback", "The setup check gives the right advice, and Windows playback problems are explained."],
   "programs.test.mjs": ["Real programs", "The server, its check command and the widget's connection really start, answer and end."],
   "quality.test.mjs": ["Quality gate", "A low score, a missed target or a missing measurement stops a release."],
+  "comment.test.mjs": ["Pull request comment", "The results posted on a pull request never make a failure look like a pass."],
   "bridge.test.mjs": ["Widget connection", "The widget uses the same tools and limits as an AI app."],
   "widget.ps1": ["Desktop widget", "The real window is opened and its controls are used, with a stand-in speaker."],
 };
@@ -40,6 +41,13 @@ const lines = [`## Test report`, "", `**${headline}**`, "", "| Kind of test | Te
 for (const [file, names] of kinds) if (names.size) lines.push(`| ${titleOf(file)} | ${names.size} | ${KINDS[file]?.[1] ?? ""} |`);
 lines.push("", "| Setup | Passed | Failed | Skipped |", "|---|---|---|---|");
 for (const r of runs) lines.push(`| ${r.where} | ${count(r.tests, "passed")} | ${count(r.tests, "failed")} | ${count(r.tests, "skipped")} |`);
+
+// Each failed test by name, with its error on one line so it can't break the page.
+const failures = runs.flatMap((r) => r.tests.filter((t) => t.result === "failed").map((t) => ({ ...t, where: r.where })));
+const plain = (s) => String(s).replace(/[`|\s]+/g, " ").slice(0, 300);
+if (failures.length) lines.push("", "| Failed test | Setup | Error |", "|---|---|---|");
+for (const t of failures.slice(0, 30)) lines.push(`| \`${plain(t.name)}\` | ${t.where} | \`${plain(t.error)}\` |`);
+if (failures.length > 30) lines.push("", `And ${failures.length - 30} more, in the full report.`);
 
 const safe = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const cell = (t) => (t ? `<td class="${t.result}">${t.result}<small>${t.ms} ms</small></td>` : "<td>-</td>");
