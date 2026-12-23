@@ -34,7 +34,7 @@ This is an unofficial project. It isn't made or supported by Samsung.
 - Node.js 20 or later
 - A speaker already added in the SmartThings app
 - A SmartThings personal access token
-- Windows, for `control_playback` only
+- Windows, for `control_playback` and the desktop widget only
 
 ## Set up
 
@@ -75,6 +75,23 @@ Add this to the app's MCP settings, with the full path to your copy:
   }
 }
 ```
+
+### Desktop widget (Windows)
+
+A small window with the same controls, for changing things without an AI app or your phone:
+
+```
+npm run widget
+```
+
+This puts a **Speaker widget** shortcut on your desktop and starts it. It needs nothing beyond the setup above.
+
+- Drag it anywhere. It remembers its place and stays visible when you show the desktop (Win+D).
+- The pin keeps it on top of other windows. The arrow opens bass, treble, sound mode and the on/off settings.
+- Right-click it to refresh, start it with Windows, or close it.
+- It follows the same volume limit. Above `maxVolume`, the slider turns orange and the widget asks you first.
+- Bass, treble, sound mode and the on/off settings show what the widget last sent, or `?`. Changes made elsewhere don't show, because the speaker doesn't report them.
+- When the token expires, it shows **Get token** and **Paste token** buttons. Paste token saves the copied token to `token.txt`.
 
 ### When the token expires
 
@@ -129,6 +146,8 @@ The tests use stand-ins for SmartThings and Windows playback. They never touch a
 | `src/pc-media.mjs`, `src/pc-media.ps1` | Playback on Windows |
 | `src/settings.mjs` | Reads the settings and token |
 | `check.mjs` | The setup check |
+| `widget/widget.ps1`, `widget/widget.xaml` | The desktop widget and its layout |
+| `src/bridge.mjs`, `widget/bridge.mjs` | Connect the widget to the tools and limits in `src/server.mjs` |
 
 ## Credits
 

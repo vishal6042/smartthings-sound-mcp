@@ -1,0 +1,472 @@
+# A small desktop widget for the speaker. It runs bridge.mjs, which uses the same tools and limits as the MCP server.
+#   -Install   puts a shortcut on the desktop and starts the widget from it
+# Keep this file ASCII: Windows PowerShell misreads other characters.
+param(
+  [switch]$Install,
+  [string]$Bridge = (Join-Path $PSScriptRoot 'bridge.mjs'),
+  [string]$StateFile = (Join-Path $PSScriptRoot 'state.json')
+)
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path $PSScriptRoot
+$LinkName = 'Speaker widget.lnk'
+
+function New-WidgetShortcut($Folder) {
+  $path = Join-Path $Folder $LinkName
+  $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
+  # conhost --headless runs PowerShell without a console window.
+  $link.TargetPath = "$env:SystemRoot\System32\conhost.exe"
+  $link.Arguments = "--headless powershell.exe -NoProfile -Sta -ExecutionPolicy RemoteSigned -File `"$PSCommandPath`""
+  $link.WorkingDirectory = $Root
+  $link.IconLocation = "$env:SystemRoot\System32\mmsys.cpl,0"
+  $link.Description = 'Speaker controls on the desktop'
+  $link.Save()
+  $path
+}
+
+if ($Install) {
+  $path = New-WidgetShortcut ([Environment]::GetFolderPath('Desktop'))
+  Start-Process explorer.exe "`"$path`""
+  "Created $path and started the widget."
+  exit
+}
+
+# Only one widget. Starting it again brings the running one to the front.
+$showSignal = New-Object System.Threading.EventWaitHandle $false, 'AutoReset', 'Local\SmartThingsSpeakerWidgetShow'
+$first = $false
+$single = New-Object System.Threading.Mutex $true, 'Local\SmartThingsSpeakerWidget', ([ref]$first)
+if (-not $first) { [void]$showSignal.Set(); exit }
+
+Add-Type -AssemblyName PresentationFramework, System.Windows.Forms, System.Drawing
+Add-Type -Namespace Speaker -Name Native -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string name);
+[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
+[DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int index, int value);
+[DllImport("user32.dll")] public static extern IntPtr SetWindowLongPtr(IntPtr h, int index, IntPtr value);
+'@
+
+$window = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widget.xaml')))
+$ui = @{}
+foreach ($name in [regex]::Matches([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widget.xaml')), '<(?:Window|Border|StackPanel|Button|ToggleButton|Slider|TextBlock|Ellipse|MenuItem) x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value }) {
+  $found = $window.FindName($name)
+  if ($found) { $ui[$name] = $found }
+}
+
+# ---- Saved state: place, pin, and the settings last sent (the speaker can't report those)
+$sent = @{}
+$saved = $null
+try { $saved = [IO.File]::ReadAllText($StateFile) | ConvertFrom-Json } catch { }
+if ($saved.sent) { foreach ($p in $saved.sent.PSObject.Properties) { $sent[$p.Name] = $p.Value } }
+
+function Save-State {
+  $state = [ordered]@{
+    left = $window.Left; top = $window.Top; onTop = $window.Topmost
+    expanded = $ui.Settings.Visibility -eq 'Visible'; sent = $sent
+  }
+  try { [IO.File]::WriteAllText($StateFile, (ConvertTo-Json $state)) } catch { }
+}
+
+# ---- Talking to the bridge
+$proc = $null
+$reading = $null
+$pending = @{}
+$nextId = 0
+$question = 0
+$cancelled = $false   # true when the person just said no, so they needn't be told
+$limit = 100
+$known = @{ volume = $null; muted = $false; app = $null; playing = $false }
+$volumeSentAt = [datetime]::MinValue
+$refreshedAt = [datetime]::MinValue
+$setting = $false   # true while the code, not the person, moves a slider
+$dirty = @{}
+$quitting = $false
+$statusFailed = $false
+
+function Start-Bridge {
+  $info = New-Object Diagnostics.ProcessStartInfo 'node', "`"$Bridge`""
+  $info.WorkingDirectory = $Root
+  $info.UseShellExecute = $false
+  $info.CreateNoWindow = $true
+  $info.RedirectStandardInput = $true
+  $info.RedirectStandardOutput = $true
+  $info.StandardOutputEncoding = New-Object Text.UTF8Encoding $false
+  try { $script:proc = [Diagnostics.Process]::Start($info) }
+  catch {
+    $script:proc = $null
+    Show-Notice "Couldn't start Node.js. Install version 20 or later, then refresh."
+    return $false
+  }
+  $script:reading = $proc.StandardOutput.ReadLineAsync()
+  $true
+}
+
+function Send-Line($Message) {
+  $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress -Depth 5 $Message) + "`n")
+  $stream = $proc.StandardInput.BaseStream
+  $stream.Write($bytes, 0, $bytes.Length)
+  $stream.Flush()
+}
+
+# Runs a tool. $Then gets the result and $Context when it arrives.
+function Invoke-Tool($Tool, $Arguments, $Then, $Context) {
+  if (-not $proc -and -not (Start-Bridge)) { return }
+  $script:nextId++
+  $pending[$nextId] = @{ Tool = $Tool; Then = $Then; Context = $Context }
+  try { Send-Line @{ id = $nextId; tool = $Tool; args = $Arguments } } catch { $pending.Remove($nextId) }
+}
+
+function Test-Pending($Tool) { [bool]($pending.Values | Where-Object { $_.Tool -eq $Tool }) }
+
+function Receive-Lines {
+  while ($reading -and $reading.IsCompleted) {
+    $line = if ($reading.IsFaulted) { $null } else { $reading.Result }
+    if ($null -eq $line) {
+      # The bridge ended. The next refresh or click starts it again.
+      $script:reading = $null; $script:proc = $null
+      $pending.Clear(); Close-Question
+      Set-Dot '#FF6B6B'
+      if ($ui.Notice.Visibility -ne 'Visible') { Show-Notice 'The speaker connection stopped. Right-click and choose Refresh.' }
+      return
+    }
+    $script:reading = $proc.StandardOutput.ReadLineAsync()
+    $m = $line | ConvertFrom-Json
+    if ($m.fatal) { Show-Notice $m.fatal }
+    elseif ($m.ask) { Show-Question $m }
+    elseif ($pending.ContainsKey([int]$m.id)) {
+      $job = $pending[[int]$m.id]
+      $pending.Remove([int]$m.id)
+      & $job.Then $m $job.Context
+    }
+  }
+}
+
+# ---- Notices and questions
+function Set-Dot($Color) { $ui.Dot.Fill = [Windows.Media.BrushConverter]::new().ConvertFromString($Color) }
+
+function Show-Notice($Text) {
+  if ($question) { return }   # never replace a question that waits for an answer
+  $needsToken = $Text -match '\btoken\b'
+  $ui.NoticeText.Text = if ($needsToken) { 'SmartThings needs a new token. Create one that can list, see and control devices, copy it, then choose Paste token.' } else { $Text }
+  $ui.NoticeText.ToolTip = $Text
+  $ui.TokenHelp.Visibility = if ($needsToken) { 'Visible' } else { 'Collapsed' }
+  $ui.Question.Visibility = 'Collapsed'
+  $ui.Notice.Visibility = 'Visible'
+}
+
+function Hide-Notice { if (-not $question) { $ui.Notice.Visibility = 'Collapsed' } }
+
+function Show-Question($Message) {
+  $script:question = 0
+  Show-Notice $Message.message
+  $ui.TokenHelp.Visibility = 'Collapsed'
+  $ui.Question.Visibility = 'Visible'
+  $script:question = $Message.ask
+}
+
+function Close-Question {
+  if (-not $question) { return }
+  $script:question = 0
+  Hide-Notice
+}
+
+function Send-Answer($Approve) {
+  $ask = $question
+  $script:cancelled = -not $Approve
+  Close-Question
+  if ($ask) { Send-Line @{ ask = $ask; approve = $Approve } }
+}
+
+# ---- Showing what is known
+function Set-Slider($Slider, $Value) {
+  $script:setting = $true
+  $Slider.Value = $Value
+  $script:setting = $false
+}
+
+function Show-Volume {
+  $ui.VolumeText.Text = [string][int]$ui.Volume.Value
+  $ui.Volume.Foreground = if ($ui.Volume.Value -gt $limit) { [Windows.Media.Brushes]::Orange } else { $window.FindResource('Accent') }
+}
+
+function Show-Mute {
+  $ui.Mute.Content = [string][char]$(if ($known.muted) { 0xE74F } else { 0xE767 })
+  $ui.Mute.ToolTip = if ($known.muted) { 'Unmute' } else { 'Mute' }
+  $ui.Volume.Opacity = if ($known.muted) { 0.45 } else { 1 }
+}
+
+function Show-Media($Sessions) {
+  $s = @($Sessions | Where-Object { $_.status -eq 'Playing' }) + @($Sessions | Where-Object { $_.status -eq 'Paused' }) | Select-Object -First 1
+  $known.app = $s.app
+  $known.playing = $s.status -eq 'Playing'
+  $ui.Track.Text = if (-not $s) { 'Nothing playing on this PC' } elseif ($s.title) { $s.title } else { $s.app }
+  $ui.Track.ToolTip = if ($s) { $ui.Track.Text } else { 'Music sent from a phone must be controlled on the phone.' }
+  $ui.Play.Content = [string][char]$(if ($known.playing) { 0xE769 } else { 0xE768 })
+  $ui.Play.ToolTip = if ($known.playing) { 'Pause' } else { 'Play' }
+  foreach ($b in 'Play', 'Next', 'Previous') { $ui[$b].IsEnabled = [bool]$s }
+}
+
+$tones = @{ Bass = 'set_bass'; Treble = 'set_treble' }
+$switches = @{ Night = 'set_night_mode'; Voice = 'set_voice_amplifier'; SpaceFit = 'set_spacefit'; AutoVolume = 'set_auto_volume' }
+$modes = @{ ModeAdaptive = 'adaptive'; ModeStandard = 'standard'; ModeMusic = 'music' }
+
+function Show-Settings {
+  foreach ($n in $tones.Keys) {
+    if ($dirty[$n] -or (Test-Pending $tones[$n])) { continue }
+    $value = $sent[$tones[$n]]
+    Set-Slider $ui[$n] ([double]$value)
+    $ui["${n}Text"].Text = if ($null -eq $value) { '?' } else { [string]$value }
+    $ui[$n].Opacity = if ($null -eq $value) { 0.45 } else { 1 }
+  }
+  foreach ($n in $switches.Keys) {
+    if (Test-Pending $switches[$n]) { continue }
+    $value = $sent[$switches[$n]]
+    $ui[$n].IsChecked = $value -eq $true
+    $ui[$n].Tag = if ($null -eq $value) { '?' } elseif ($value) { 'On' } else { 'Off' }
+  }
+  if (-not (Test-Pending 'set_sound_mode')) {
+    foreach ($n in $modes.Keys) { $ui[$n].IsChecked = $sent['set_sound_mode'] -eq $modes[$n] }
+  }
+}
+
+# ---- Actions
+$onMedia = { param($r) if (-not $r.error) { Show-Media ($r.text | ConvertFrom-Json) } }
+
+$onStatus = {
+  param($r)
+  if ($r.error) {
+    Set-Dot '#FF6B6B'
+    $script:statusFailed = $true
+    Show-Notice $r.text
+    # Playback needs no token, so it keeps working.
+    Invoke-Tool 'media' @{} $onMedia
+    return
+  }
+  $s = $r.text | ConvertFrom-Json
+  $ui.SpeakerName.Text = $s.name
+  $ui.Dot.ToolTip = "Power: $($s.power)   Input: $($s.input)"
+  Set-Dot $(if ($s.power -eq 'off') { '#707070' } else { '#6CCB5F' })
+  $script:limit = $s.volumeLimit
+  $busy = $dirty.Volume -or (Test-Pending 'set_volume') -or ([datetime]::Now - $volumeSentAt).TotalSeconds -lt 6
+  if ($null -ne $s.volume -and -not $busy) {
+    $known.volume = [int]$s.volume
+    Set-Slider $ui.Volume $s.volume
+    Show-Volume
+  }
+  $ui.Volume.IsEnabled = $s.offers -contains 'audioVolume'
+  $ui.Mute.IsEnabled = $s.offers -contains 'audioMute'
+  if ($s.mute -and -not (Test-Pending 'set_mute')) { $known.muted = $s.mute -eq 'muted'; Show-Mute }
+  if ($s.playingOnThisPC -isnot [string] -and -not (Test-Pending 'control_playback')) { Show-Media $s.playingOnThisPC }
+  # Clears only a notice this check can disprove, not one about something else that failed.
+  if ($statusFailed -or $ui.TokenHelp.Visibility -eq 'Visible') { Hide-Notice }
+  $script:statusFailed = $false
+}
+
+function Update-Status {
+  $script:refreshedAt = [datetime]::Now
+  if (-not (Test-Pending 'speaker_status')) { Invoke-Tool 'speaker_status' @{} $onStatus }
+}
+
+$onVolume = {
+  param($r, $level)
+  Close-Question
+  if ($r.error) {
+    if ($null -ne $known.volume -and -not $dirty.Volume) { Set-Slider $ui.Volume $known.volume; Show-Volume }
+    if (-not $cancelled) { Show-Notice $r.text }
+  }
+  else { $known.volume = $level; $script:volumeSentAt = [datetime]::Now }
+  $script:cancelled = $false
+}
+
+# Keeps a setting only once the speaker's service has accepted it. Otherwise the old one is shown again.
+$onSetting = {
+  param($r, $context)
+  if ($r.error) { Show-Notice $r.text } else { $sent[$context.Tool] = $context.Value; Save-State }
+  Show-Settings
+}
+
+function Send-Setting($Tool, $Argument, $Value) {
+  Hide-Notice
+  Invoke-Tool $Tool @{ $Argument = $Value } $onSetting @{ Tool = $Tool; Value = $Value }
+}
+
+$onMute = {
+  param($r, $muted)
+  if ($r.error) { Show-Notice $r.text } else { $known.muted = $muted }
+  Show-Mute
+}
+
+$onPlayback = {
+  param($r)
+  if ($r.error) { Show-Notice $r.text }
+  Invoke-Tool 'media' @{} $onMedia
+}
+
+function Send-Playback($Action) {
+  if (-not $known.app -or (Test-Pending 'control_playback')) { return }
+  Hide-Notice
+  foreach ($b in 'Play', 'Next', 'Previous') { $ui[$b].IsEnabled = $false }
+  Invoke-Tool 'control_playback' @{ action = $Action; app = $known.app } $onPlayback
+}
+
+# Sliders are sent a moment after they stop moving, not at every step.
+$sendTimer = New-Object Windows.Threading.DispatcherTimer
+$sendTimer.Interval = [timespan]::FromMilliseconds(350)
+$sendTimer.Add_Tick({
+    if ([Windows.Input.Mouse]::LeftButton -eq 'Pressed') { return }
+    $sendTimer.Stop()
+    foreach ($n in @($dirty.Keys)) {
+      $dirty.Remove($n)
+      $value = [int]$ui[$n].Value
+      if ($n -ne 'Volume') { if ($sent[$tones[$n]] -ne $value -or $null -eq $sent[$tones[$n]]) { Send-Setting $tones[$n] 'level' $value } }
+      elseif ($value -ne $known.volume -or (Test-Pending 'set_volume')) {
+        if ($question) { Send-Answer $false }
+        Hide-Notice
+        Invoke-Tool 'set_volume' @{ level = $value } $onVolume $value
+      }
+    }
+  })
+foreach ($n in 'Volume', 'Bass', 'Treble') {
+  $ui[$n].Uid = $n
+  $touched = {
+    param($s)
+    if ($setting) { return }
+    if ($s.Uid -eq 'Volume') { Show-Volume } else { $ui["$($s.Uid)Text"].Text = [string][int]$s.Value; $s.Opacity = 1 }
+    $dirty[$s.Uid] = $true
+    $sendTimer.Stop(); $sendTimer.Start()
+  }
+  $ui[$n].Add_ValueChanged($touched)
+  # Also counts a click that leaves the slider where it is, so an unknown level can be set to 0.
+  $ui[$n].Add_PreviewMouseLeftButtonUp($touched)
+  $ui[$n].Add_MouseWheel({ param($s, $e) $s.Value += [Math]::Sign($e.Delta); $e.Handled = $true })
+}
+
+$ui.Mute.Add_Click({
+    if (Test-Pending 'set_mute') { return }
+    Hide-Notice
+    $muted = -not $known.muted
+    Invoke-Tool 'set_mute' @{ muted = $muted } $onMute $muted
+  })
+$ui.Play.Add_Click({ Send-Playback $(if ($known.playing) { 'pause' } else { 'play' }) })
+$ui.Next.Add_Click({ Send-Playback 'next' })
+$ui.Previous.Add_Click({ Send-Playback 'previous' })
+foreach ($n in $switches.Keys) {
+  $ui[$n].Uid = $n
+  $ui[$n].Add_Click({
+      param($s)
+      $tool = $switches[$s.Uid]
+      if (Test-Pending $tool) { $s.IsChecked = $s.Tag -eq 'On'; return }
+      $on = $sent[$tool] -ne $true
+      $s.IsChecked = $on; $s.Tag = if ($on) { 'On' } else { 'Off' }
+      Send-Setting $tool 'on' $on
+    })
+}
+foreach ($n in $modes.Keys) {
+  $ui[$n].Uid = $n
+  $ui[$n].Add_Click({
+      param($s)
+      foreach ($m in $modes.Keys) { $ui[$m].IsChecked = $m -eq $s.Uid }
+      Send-Setting 'set_sound_mode' 'mode' $modes[$s.Uid]
+    })
+}
+$ui.Yes.Add_Click({ Send-Answer $true })
+$ui.No.Add_Click({ Send-Answer $false })
+$ui.GetToken.Add_Click({ Start-Process 'https://account.smartthings.com/tokens' })
+$ui.PasteToken.Add_Click({
+    $token = [Windows.Clipboard]::GetText().Trim()
+    if ($token -notmatch '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$') {
+      $ui.NoticeText.Text = "The clipboard doesn't hold a SmartThings token. Copy the token, then choose Paste token."
+      return
+    }
+    [IO.File]::WriteAllText((Join-Path $Root 'token.txt'), $token)
+    $ui.NoticeText.Text = 'Token saved. Checking...'
+    Update-Status
+  })
+
+# ---- The window itself
+function Get-WorkArea {
+  $scale = 1
+  $source = [Windows.PresentationSource]::FromVisual($window)
+  if ($source) { $scale = $source.CompositionTarget.TransformToDevice.M11 }
+  $point = New-Object Drawing.Point ([int](($window.Left + 20) * $scale)), ([int](($window.Top + 20) * $scale))
+  $area = [Windows.Forms.Screen]::FromPoint($point).WorkingArea
+  New-Object Windows.Rect ($area.X / $scale), ($area.Y / $scale), ($area.Width / $scale), ($area.Height / $scale)
+}
+
+function Show-Pin {
+  $ui.Pin.Content = [string][char]$(if ($window.Topmost) { 0xE840 } else { 0xE718 })
+  $ui.Pin.Foreground = $window.FindResource($(if ($window.Topmost) { 'Accent' } else { 'Quiet' }))
+  $ui.Pin.ToolTip = if ($window.Topmost) { 'On top of other windows. Click to leave it on the desktop.' } else { 'Keep on top of other windows' }
+}
+
+function Set-Expanded($Open) {
+  $ui.Settings.Visibility = if ($Open) { 'Visible' } else { 'Collapsed' }
+  $ui.Expand.Content = [string][char]$(if ($Open) { 0xE70E } else { 0xE70D })
+}
+
+$ui.Card.Add_MouseLeftButtonDown({ $window.DragMove(); Save-State })
+$ui.Expand.Add_Click({ Set-Expanded ($ui.Settings.Visibility -ne 'Visible'); Save-State })
+$ui.Pin.Add_Click({ $window.Topmost = -not $window.Topmost; Show-Pin; Save-State })
+$ui.Close.Add_Click({ $window.Close() })
+$ui.MenuClose.Add_Click({ $window.Close() })
+$ui.MenuRefresh.Add_Click({ Update-Status })
+$startupLink = Join-Path ([Environment]::GetFolderPath('Startup')) $LinkName
+$ui.Card.Add_ContextMenuOpening({ $ui.MenuStartup.IsChecked = Test-Path $startupLink })
+$ui.MenuStartup.Add_Click({
+    if ($ui.MenuStartup.IsChecked) { [void](New-WidgetShortcut (Split-Path $startupLink)) }
+    elseif (Test-Path $startupLink) { Remove-Item $startupLink }
+  })
+# Looking at the widget is a good moment to catch changes made on the phone.
+$window.Add_MouseEnter({ if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 10) { Update-Status } })
+
+$window.Add_SizeChanged({
+    param($s, $e)
+    if (-not $e.HeightChanged -or $e.PreviousSize.Height -eq 0) { return }
+    # In the lower half of the screen it grows upwards, so it never runs off the bottom.
+    $area = Get-WorkArea
+    if ($window.Top + $e.PreviousSize.Height / 2 -gt $area.Top + $area.Height / 2) { $window.Top += $e.PreviousSize.Height - $e.NewSize.Height }
+  })
+
+$window.Add_SourceInitialized({
+    # A tool window stays out of Alt+Tab.
+    $handle = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
+    [void][Speaker.Native]::SetWindowLong($handle, -20, ([Speaker.Native]::GetWindowLong($handle, -20) -bor 0x80))
+    # Belonging to the desktop keeps it visible after Win+D. Set here because WPF replaces an owner given earlier.
+    [void][Speaker.Native]::SetWindowLongPtr($handle, -8, [Speaker.Native]::FindWindow('Progman', [NullString]::Value))
+  })
+$window.Add_ContentRendered({
+    $area = Get-WorkArea
+    $window.Left = [Math]::Max($area.Left, [Math]::Min($window.Left, $area.Right - $window.ActualWidth))
+    $window.Top = [Math]::Max($area.Top, [Math]::Min($window.Top, $area.Bottom - $window.ActualHeight))
+  })
+$window.Add_Closing({ $script:quitting = $true; Save-State })
+$window.Add_Closed({ $window.Dispatcher.InvokeShutdown() })
+$window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; Show-Notice "Widget error: $($e.Exception.Message)" })
+
+$area = [Windows.SystemParameters]::WorkArea
+$window.Left = if ($null -ne $saved.left) { $saved.left } else { $area.Right - $window.Width - 16 }
+$window.Top = if ($null -ne $saved.top) { $saved.top } else { $area.Bottom - 126 }
+$window.Topmost = $saved.onTop -eq $true
+Set-Expanded ($saved.expanded -eq $true)
+Show-Pin
+Show-Settings
+
+$tick = New-Object Windows.Threading.DispatcherTimer
+$tick.Interval = [timespan]::FromMilliseconds(100)
+$tick.Add_Tick({
+    Receive-Lines
+    if ($showSignal.WaitOne(0)) { [void]$window.Activate() }
+    if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 60) { Update-Status }
+  })
+$tick.Start()
+$window.Show()
+[void]$window.Activate()
+[Windows.Threading.Dispatcher]::Run()
+
+if ($proc) { try { $proc.StandardInput.Close() } catch { } }
+$single.ReleaseMutex()
+$single.Dispose()
+if (-not $quitting) {
+  # Windows closes the widget when Explorer restarts. Come back once the desktop has.
+  while ([Speaker.Native]::FindWindow('Progman', [NullString]::Value) -eq [IntPtr]::Zero) { Start-Sleep -Seconds 1 }
+  Start-Sleep -Seconds 2
+  Start-Process "$env:SystemRoot\System32\conhost.exe" "--headless powershell.exe -NoProfile -Sta -ExecutionPolicy RemoteSigned -File `"$PSCommandPath`""
+}
