@@ -45,6 +45,12 @@ export function describe(areas, { score, missed, passed }, left = []) {
   return [`## Quality: ${score.toFixed(2)} out of 5`, "", `**${verdict}.** At least ${LOWEST_SCORE} is needed, and every target must be met.${why}`, "", "| Area | Measured | Target | Score | Met |", "|---|---|---|---|---|", ...rows, ...gaps, ""].join("\n");
 }
 
+/** Shows the result on the run's and the pull request's page on GitHub. */
+export function announce(areas, { score, passed }) {
+  const lines = areas.map((a) => `${a.met ? "" : "MISSED "}${a.area}: ${a.score.toFixed(2)} (${a.value})`);
+  return `::${passed ? "notice" : "error"} title=Quality ${score.toFixed(2)} out of 5::${lines.join("\n").replaceAll("%", "%25").replaceAll("\n", "%0A")}`;
+}
+
 function colour(good, fair) {
   if (good) return "brightgreen";
   return fair ? "yellow" : "red";
@@ -106,5 +112,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(new URL(`badges/${name}.json`, folder), JSON.stringify({ schemaVersion: 1, ...badge }));
   }
   console.log(text);
+  if (process.env.GITHUB_ACTIONS) console.log(announce(areas, verdict));
   if (!verdict.passed) process.exitCode = 1;
 }

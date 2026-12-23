@@ -1,7 +1,7 @@
 // The quality gate itself: a gate that can't say no is worth nothing.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { badges, collect, describe, judge, rate } from "../scripts/quality.mjs";
+import { announce, badges, collect, describe, judge, rate } from "../scripts/quality.mjs";
 
 const good = () => ({
   tests: { passed: 80, failed: 0 }, tools: { all: 13, tested: 13 }, coverage: { lines: 98, branches: 92, functions: 100 }, mutation: 86,
@@ -77,6 +77,7 @@ test("the report and badges show a failure as a failure", () => {
   m.dependencies = 2;
   const areas = rate(m), v = judge(areas);
   assert.match(describe(areas, v, ["CodeQL"]), /Not good enough.*Targets missed: Architecture\.[^]*\| Architecture \| 2 broken[^]*\*\*no\*\*[^]*Not measured here: CodeQL/);
+  assert.match(announce(areas, v), /^::error title=Quality 4\.\d\d out of 5::Tests: 5\.00.*98%25 lines.*%0AMISSED Architecture: 3\.00/);
   assert.equal(badges(m, v).quality.color, "yellow");
   assert.deepEqual(badges(good(), judge(rate(good()))).quality, { label: "quality", message: "4.89 / 5", color: "brightgreen" });
 });
