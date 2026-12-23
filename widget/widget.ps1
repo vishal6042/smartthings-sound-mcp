@@ -289,7 +289,7 @@ $onStatus = {
     return
   }
   $s = $r.text | ConvertFrom-Json
-  $ui.Refresh.ToolTip = "Get the latest from SmartThings`nLast checked at $([datetime]::Now.ToString('T'))"
+  $ui.Refresh.ToolTip = "Gets volume, mute, power, input and what is playing`nLast checked at $([datetime]::Now.ToString('T'))"
   $ui.SpeakerName.Text = $s.name
   $ui.Dot.ToolTip = "Power: $($s.power)   Input: $($s.input)$(if ($s.connection -eq 'offline') { '   Offline' })"
   Set-Dot $(if ($s.power -eq 'off' -or $s.connection -eq 'offline') { '#707689' } else { '#6CCB5F' })
