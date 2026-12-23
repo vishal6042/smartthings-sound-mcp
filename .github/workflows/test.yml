@@ -114,7 +114,9 @@ jobs:
           output: sarif
           # Alerts can't be saved for a tag or from someone's fork. They still count in the score.
           upload: ${{ (github.ref_type == 'tag' || github.event.pull_request.head.repo.fork) && 'never' || 'always' }}
-      - run: jq -s '{runs:map(.runs[])}' sarif/*.sarif > codeql.sarif
+      - run: |
+          jq -s '{runs:map(.runs[])}' sarif/*.sarif > codeql.sarif
+          jq -r '.runs[].results[] | .locations[0].physicalLocation as $at | "::warning file=\($at.artifactLocation.uri),line=\($at.region.startLine // 1),title=\(.ruleId)::\(.message.text | gsub("\n"; " "))"' codeql.sarif
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: measured-codeql
@@ -139,14 +141,31 @@ jobs:
           path: powershell.json
           if-no-files-found: error
 
+  measure:
+    name: Measure quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node scripts/measure.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measured-tools
+          path: reports/
+          if-no-files-found: error
+
   # The one check to require before merging: it needs everything above, and a score of at least 4.5 out of 5.
   quality:
     name: Quality gate
-    needs: [server, widget, build, report, codeql, powershell]
+    needs: [server, widget, build, report, codeql, powershell, measure]
     # GitHub counts a skipped check as passed, so this one always runs, and fails if anything above did.
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: echo "::error::Another check didn't pass, so the quality can't be judged."; exit 1
@@ -154,15 +173,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: npm ci
-      - run: node scripts/measure.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: measured-*
           path: reports
           merge-multiple: true
       - run: node scripts/quality.mjs
-      - if: always()
+      - if: ${{ !cancelled() && hashFiles('reports/quality.md') != '' }}
         run: cat reports/quality.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
