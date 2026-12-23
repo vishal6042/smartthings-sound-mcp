@@ -88,7 +88,7 @@
     {
       "name": "set_bass",
       "title": "Set bass",
-      "description": "Set the speaker's bass, the strength of low sounds, to an exact level. Use it when the person wants stronger or weaker bass. The current level can't be read. If they say \"more bass\", or may want the old level back, ask them for the current level first. For high sounds, use set_treble; for overall loudness, use set_volume. The answer says what was sent, not that it worked; if SmartThings refuses the command, it is an error that says why. SmartThings allows about 10 commands a minute.",
+      "description": "Set the speaker's bass, the strength of low sounds, to an exact level. Use it when the person wants stronger or weaker bass. The current level can't be read. If they say \"more bass\", or may want the old level back, ask them for the current level first. For high sounds, use set_treble; for overall loudness, use set_volume; in standard sound mode, use set_equalizer instead. The answer says what was sent, not that it worked; if SmartThings refuses the command, it is an error that says why. SmartThings allows about 10 commands a minute.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -115,7 +115,7 @@
     {
       "name": "set_treble",
       "title": "Set treble",
-      "description": "Set the speaker's treble, the strength of high sounds, to an exact level. Use it when the person wants stronger or weaker treble. The current level can't be read. If they say \"more treble\", or may want the old level back, ask them for the current level first. For low sounds, use set_bass; for overall loudness, use set_volume. The answer says what was sent, not that it worked; if SmartThings refuses the command, it is an error that says why. SmartThings allows about 10 commands a minute.",
+      "description": "Set the speaker's treble, the strength of high sounds, to an exact level. Use it when the person wants stronger or weaker treble. The current level can't be read. If they say \"more treble\", or may want the old level back, ask them for the current level first. For low sounds, use set_bass; for overall loudness, use set_volume; in standard sound mode, use set_equalizer instead. The answer says what was sent, not that it worked; if SmartThings refuses the command, it is an error that says why. SmartThings allows about 10 commands a minute.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -284,6 +284,45 @@
         "required": [
           "mode"
         ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "set_equalizer",
+      "title": "Set equalizer",
+      "description": "Set the speaker's equalizer, either to a preset or to a curve of your own. Use it in standard sound mode, when the person names a preset or wants certain sounds stronger or weaker. The Samsung Sound app offers it only in that mode; in the other modes, use set_bass or set_treble. The current curve can't be read. If the person may want it back, ask them for it first. The answer says what was sent, not that it worked; if SmartThings refuses the command, it is an error that says why. SmartThings allows about 10 commands a minute.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "description": "A ready-made curve; normal is flat. Give this or bands, not both",
+            "type": "string",
+            "enum": [
+              "normal",
+              "pop",
+              "jazz",
+              "classic"
+            ]
+          },
+          "bands": {
+            "description": "Your own curve instead of a preset: the levels at 100, 300, 600, 1200, 2500, 5000 and 10000 Hz, in that order. -6 is the weakest, 0 is neutral, 6 is the strongest",
+            "minItems": 7,
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -6,
+              "maximum": 6
+            }
+          }
+        },
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {

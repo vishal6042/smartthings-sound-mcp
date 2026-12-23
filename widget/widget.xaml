@@ -189,6 +189,26 @@
       </Setter>
     </Style>
 
+    <!-- One of several equalizer presets -->
+    <Style x:Key="Choice" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{StaticResource Quiet}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Box" CornerRadius="12" Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{StaticResource Hover}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="{StaticResource Selected}"/>
+                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="TrackPart" TargetType="RepeatButton">
       <Setter Property="Focusable" Value="False"/>
       <Setter Property="IsTabStop" Value="False"/>
@@ -261,6 +281,40 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- An equalizer band: the same, standing up -->
+    <Style x:Key="Band" TargetType="Slider" BasedOn="{StaticResource AnySlider}">
+      <Setter Property="Orientation" Value="Vertical"/>
+      <Setter Property="Minimum" Value="-6"/>
+      <Setter Property="Maximum" Value="6"/>
+      <Setter Property="LargeChange" Value="1"/>
+      <Setter Property="Height" Value="88"/>
+      <Setter Property="AutoToolTipPlacement" Value="TopLeft"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid>
+              <Border Width="4" CornerRadius="2" Background="{StaticResource Raised}"/>
+              <Grid Margin="0,7" IsHitTestVisible="False">
+                <Grid.RowDefinitions><RowDefinition Height="5*"/><RowDefinition/><RowDefinition Height="6*"/></Grid.RowDefinitions>
+                <Rectangle Grid.Row="1" Width="4" Fill="{TemplateBinding Foreground}" RenderTransformOrigin="0,1">
+                  <Rectangle.RenderTransform><ScaleTransform ScaleY="{Binding Value, RelativeSource={RelativeSource TemplatedParent}}"/></Rectangle.RenderTransform>
+                </Rectangle>
+                <Rectangle Grid.Row="1" Width="10" Height="2" Margin="0,0,0,-1" VerticalAlignment="Bottom" Fill="{StaticResource Muted}"/>
+              </Grid>
+              <Track x:Name="PART_Track" Orientation="Vertical">
+                <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource TrackPart}" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource TrackPart}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Width="14" Height="14" Focusable="False">
+                    <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="{StaticResource Ink}"/></ControlTemplate></Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="ToneName" TargetType="TextBlock">
       <Setter Property="Width" Value="46"/>
       <Setter Property="Foreground" Value="{StaticResource Quiet}"/>
@@ -270,6 +324,12 @@
       <Setter Property="Width" Value="24"/>
       <Setter Property="TextAlignment" Value="Right"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="BandName" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="Foreground" Value="{StaticResource Quiet}"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="0,2,0,0"/>
     </Style>
   </Window.Resources>
 
@@ -289,6 +349,9 @@
       <StackPanel>
         <DockPanel>
           <Button x:Name="Expand" DockPanel.Dock="Right" Style="{StaticResource SmallIcon}" FontSize="13" Margin="2,0,-4,0" Content="&#xE9E9;" ToolTip="Sound settings" AutomationProperties.Name="Sound settings"/>
+          <Button x:Name="Refresh" DockPanel.Dock="Right" Style="{StaticResource SmallIcon}" FontSize="12" Content="&#xE72C;" ToolTip="Get the latest from SmartThings" AutomationProperties.Name="Refresh" RenderTransformOrigin="0.5,0.5">
+            <Button.RenderTransform><RotateTransform/></Button.RenderTransform>
+          </Button>
           <StackPanel x:Name="WindowButtons" DockPanel.Dock="Right" Orientation="Horizontal">
             <StackPanel.Style>
               <Style TargetType="StackPanel">
@@ -350,16 +413,38 @@
               <ToggleButton x:Name="ModeAdaptive" Grid.Column="2" Style="{StaticResource Segment}" Content="&#xF4A5;" Tag="AI Adaptive Sound" ToolTip="AI Adaptive Sound" AutomationProperties.Name="AI Adaptive Sound sound mode"/>
             </Grid>
           </Border>
-          <DockPanel>
-            <TextBlock Text="Bass" Style="{StaticResource ToneName}"/>
-            <TextBlock x:Name="BassText" DockPanel.Dock="Right" Style="{StaticResource ToneLevel}"/>
-            <Slider x:Name="Bass" Style="{StaticResource Tone}" AutomationProperties.Name="Bass"/>
-          </DockPanel>
-          <DockPanel>
-            <TextBlock Text="Treble" Style="{StaticResource ToneName}"/>
-            <TextBlock x:Name="TrebleText" DockPanel.Dock="Right" Style="{StaticResource ToneLevel}"/>
-            <Slider x:Name="Treble" Style="{StaticResource Tone}" AutomationProperties.Name="Treble"/>
-          </DockPanel>
+          <!-- Like the app: the equalizer in Standard, bass and treble in the other modes -->
+          <StackPanel x:Name="Equalizer" Visibility="Collapsed">
+            <Border Height="30" CornerRadius="15" Background="{StaticResource Raised}" Padding="3" Margin="0,2,0,10">
+              <UniformGrid Rows="1">
+                <ToggleButton x:Name="PresetNormal" Style="{StaticResource Choice}" Content="Normal" AutomationProperties.Name="Normal equalizer"/>
+                <ToggleButton x:Name="PresetPop" Style="{StaticResource Choice}" Content="Pop" AutomationProperties.Name="Pop equalizer"/>
+                <ToggleButton x:Name="PresetJazz" Style="{StaticResource Choice}" Content="Jazz" AutomationProperties.Name="Jazz equalizer"/>
+                <ToggleButton x:Name="PresetClassic" Style="{StaticResource Choice}" Content="Classic" AutomationProperties.Name="Classic equalizer"/>
+              </UniformGrid>
+            </Border>
+            <UniformGrid Rows="1">
+              <StackPanel><Slider x:Name="Band1" Style="{StaticResource Band}" AutomationProperties.Name="100 hertz"/><TextBlock Text="100" Style="{StaticResource BandName}"/></StackPanel>
+              <StackPanel><Slider x:Name="Band2" Style="{StaticResource Band}" AutomationProperties.Name="300 hertz"/><TextBlock Text="300" Style="{StaticResource BandName}"/></StackPanel>
+              <StackPanel><Slider x:Name="Band3" Style="{StaticResource Band}" AutomationProperties.Name="600 hertz"/><TextBlock Text="600" Style="{StaticResource BandName}"/></StackPanel>
+              <StackPanel><Slider x:Name="Band4" Style="{StaticResource Band}" AutomationProperties.Name="1200 hertz"/><TextBlock Text="1.2K" Style="{StaticResource BandName}"/></StackPanel>
+              <StackPanel><Slider x:Name="Band5" Style="{StaticResource Band}" AutomationProperties.Name="2500 hertz"/><TextBlock Text="2.5K" Style="{StaticResource BandName}"/></StackPanel>
+              <StackPanel><Slider x:Name="Band6" Style="{StaticResource Band}" AutomationProperties.Name="5000 hertz"/><TextBlock Text="5K" Style="{StaticResource BandName}"/></StackPanel>
+              <StackPanel><Slider x:Name="Band7" Style="{StaticResource Band}" AutomationProperties.Name="10000 hertz"/><TextBlock Text="10K" Style="{StaticResource BandName}"/></StackPanel>
+            </UniformGrid>
+          </StackPanel>
+          <StackPanel x:Name="Tones">
+            <DockPanel>
+              <TextBlock Text="Bass" Style="{StaticResource ToneName}"/>
+              <TextBlock x:Name="BassText" DockPanel.Dock="Right" Style="{StaticResource ToneLevel}"/>
+              <Slider x:Name="Bass" Style="{StaticResource Tone}" AutomationProperties.Name="Bass"/>
+            </DockPanel>
+            <DockPanel>
+              <TextBlock Text="Treble" Style="{StaticResource ToneName}"/>
+              <TextBlock x:Name="TrebleText" DockPanel.Dock="Right" Style="{StaticResource ToneLevel}"/>
+              <Slider x:Name="Treble" Style="{StaticResource Tone}" AutomationProperties.Name="Treble"/>
+            </DockPanel>
+          </StackPanel>
           <DockPanel Margin="0,8,0,0" LastChildFill="False">
             <ToggleButton x:Name="SpaceFit" Style="{StaticResource Switch}" Content="&#xE9A6;" AutomationProperties.Name="SpaceFit Sound Pro" AutomationProperties.HelpText="Tunes the sound to your room"/>
             <ToggleButton x:Name="AutoVolume" Style="{StaticResource Switch}" AutomationProperties.Name="Auto Volume" AutomationProperties.HelpText="Keeps the volume steady between songs and videos" Margin="8,0,0,0">

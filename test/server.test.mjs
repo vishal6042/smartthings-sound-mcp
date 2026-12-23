@@ -122,6 +122,24 @@ test("sound mode uses the speaker's own names and refuses others", async () => {
   assert.deepEqual(s.sent, ["AI adaptive sound", "standard", "music"].map((v) => ["spk", "execute", "execute", "/sec/networkaudio/soundmode", { "x.com.samsung.networkaudio.soundmode": v }]));
 });
 
+test("the equalizer takes a preset or seven bands, never both or neither", async () => {
+  const s = await setup(), P = "x.com.samsung.networkaudio.", up = [4, 2, 0, -2, 0, 2, 6];
+  for (const args of [{}, { preset: "jazz", bands: up }]) {
+    const r = await s.call("set_equalizer", args);
+    assert.deepEqual([r.error, r.text], [true, "Give either a preset or seven bands. Nothing was changed."]);
+  }
+  for (const args of [{ preset: "rock" }, { bands: [0, 0, 0] }, { bands: [7, 0, 0, 0, 0, 0, 0] }]) assert.equal((await s.call("set_equalizer", args)).error, true);
+  assert.deepEqual(s.sent, []);
+
+  assert.match((await s.call("set_equalizer", { preset: "jazz" })).text, /^Equalizer jazz was sent.*isn't confirmed/);
+  assert.match((await s.call("set_equalizer", { bands: up })).text, /^Equalizer 4, 2, 0, -2, 0, 2, 6 was sent/);
+  for (const preset of ["normal", "pop", "classic"]) await s.call("set_equalizer", { preset });
+  const named = (name) => ({ [`${P}EQname`]: name, [`${P}action`]: "setEQmode" });
+  const curve = (bands) => ({ [`${P}EQname`]: "NONE", [`${P}EQband`]: bands, [`${P}action`]: "setEQvalue" });
+  assert.deepEqual(s.sent, [named("JAZZ"), curve(["4", "2", "0", "-2", "0", "2", "6"]), curve(Array(7).fill("0")), named("POP"), named("CLASSIC")]
+    .map((settings) => ["spk", "execute", "execute", "/sec/networkaudio/eq", settings]));
+});
+
 test("a control the speaker lacks is explained, not sent", async () => {
   const s = await setup({ devices: [device("spk", "Music Studio 5", ["audioVolume"])] });
   const r = await s.call("set_mute", { muted: true });

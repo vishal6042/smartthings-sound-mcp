@@ -20,6 +20,7 @@ function Add-Result($Name, $Result, $Ms, $Message) { $script:results += [ordered
 function Get-Window { $h = [Test.Native]::FindWindow([NullString]::Value, $title); if ($h -ne [IntPtr]::Zero) { $UIA::FromHandle($h) } }
 function Get-Control($Id) { (Get-Window).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, $Id)) }
 function Get-Label($Id) { $c = Get-Control $Id; if ($c) { $c.Current.Name } }
+function Test-Shown($Id) { $c = Get-Control $Id; $c -and -not $c.Current.IsOffscreen }
 function Get-Height { (Get-Window).Current.BoundingRectangle.Height }
 function Invoke-Button($Id) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Switch-Button($Id) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
@@ -49,6 +50,10 @@ try {
   if ($failed) { throw 'The widget did not start.' }
   $height = Get-Height
 
+  [IO.File]::WriteAllText((Join-Path $dir 'phone'), '18')
+  Invoke-Button 'Refresh'
+  Assert-Soon 'refresh gets a volume set on the phone' { (Get-Label 'VolumeText') -eq '18' } 5
+
   Set-Slider 'Volume' 22
   Assert-Soon 'sends the volume' { Test-Sent 'setVolume 22' }
 
@@ -72,8 +77,17 @@ try {
   Assert-Soon 'sets bass' { Test-Sent 'execute /sec/networkaudio/tone x.com.samsung.networkaudio.bass=3' }
   Set-Slider 'Treble' -2
   Assert-Soon 'sets treble' { Test-Sent 'execute /sec/networkaudio/tone x.com.samsung.networkaudio.treble=-2' }
+  Switch-Button 'ModeStandard'
+  Assert-Soon 'Standard shows the equalizer instead of bass and treble' { (Test-Shown 'Band1') -and -not (Test-Shown 'Bass') }
+  Switch-Button 'PresetJazz'
+  Assert-Soon 'sets a preset' { Test-Sent 'execute /sec/networkaudio/eq x.com.samsung.networkaudio.EQname=JAZZ=x.com.samsung.networkaudio.action=setEQmode' }
+  Assert-Soon 'remembers the preset' { ([IO.File]::ReadAllText($stateFile) | ConvertFrom-Json).sent.set_equalizer -eq 'jazz' }
+  Set-Slider 'Band7' 4
+  Assert-Soon 'sets a curve' { Test-Sent 'execute /sec/networkaudio/eq x.com.samsung.networkaudio.EQname=NONE=x.com.samsung.networkaudio.EQband=0,0,0,0,0,0,4=x.com.samsung.networkaudio.action=setEQvalue' }
+  Assert-Soon 'remembers the curve' { "$(([IO.File]::ReadAllText($stateFile) | ConvertFrom-Json).sent.set_equalizer)" -eq '0 0 0 0 0 0 4' }
   Switch-Button 'ModeMusic'
   Assert-Soon 'sets the sound mode' { Test-Sent 'execute /sec/networkaudio/soundmode x.com.samsung.networkaudio.soundmode=music' }
+  Assert-Soon 'Music shows bass and treble again' { (Test-Shown 'Bass') -and -not (Test-Shown 'Band1') }
   foreach ($s in @('Night', 'advancedaudio x.com.samsung.networkaudio.nightmode'), @('Voice', 'av/soundsetting activevoiceamplifier'), @('SpaceFit', 'av/soundsetting spacefitsound'), @('AutoVolume', 'av/soundsetting autovolume'), @('Enhancement', 'advancedaudio x.com.samsung.networkaudio.voiceamplifier')) {
     Switch-Button $s[0]
     Assert-Soon "turns $($s[0]) on" { Test-Sent "execute /sec/networkaudio/$($s[1])=1" }
