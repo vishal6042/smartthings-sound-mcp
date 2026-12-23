@@ -1,5 +1,16 @@
 # SmartThings sound MCP
 
+[![Tests](https://github.com/vishal6042/smartthings-sound-mcp/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/vishal6042/smartthings-sound-mcp/actions/workflows/test.yml)
+[![Latest release](https://img.shields.io/github/v/release/vishal6042/smartthings-sound-mcp)](https://github.com/vishal6042/smartthings-sound-mcp/releases)
+[![Glama quality score](https://glama.ai/mcp/servers/vishal6042/smartthings-mcp/badges/score.svg)](https://glama.ai/mcp/servers/vishal6042/smartthings-mcp)
+[![MIT license](https://img.shields.io/github/license/vishal6042/smartthings-sound-mcp)](LICENSE)
+
+[![Node.js 20 or later](https://img.shields.io/badge/Node.js-20%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES%20modules-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/docs/Web/JavaScript/Guide/Modules)
+[![MCP SDK version](https://img.shields.io/github/package-json/dependency-version/vishal6042/smartthings-sound-mcp/@modelcontextprotocol/sdk?label=MCP%20SDK&logo=modelcontextprotocol)](https://github.com/modelcontextprotocol/typescript-sdk)
+[![SmartThings API](https://img.shields.io/badge/SmartThings-API-15BFFF?logo=smartthings&logoColor=white)](https://developer.smartthings.com)
+[![Widget: PowerShell and WPF](https://img.shields.io/badge/Widget-PowerShell%20%2B%20WPF-5391FE)](#desktop-widget-windows)
+
 Control a Samsung speaker by talking to Claude, or any other app that supports MCP (Model Context Protocol).
 
 > "Set the bass to 3 and turn on night mode."
