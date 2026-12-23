@@ -158,9 +158,10 @@ test("each kind of SmartThings problem has its own words and keeps its status", 
   assert.equal((await problem(() => json({ error: { message: "y".repeat(400) } }, 400))).text.length, "SmartThings returned an error (400). ".length + 300);
   assert.deepEqual(await problem(() => json({}, 429, { "retry-after": "7" })), { text: "SmartThings is limiting requests. Try again in 7 seconds.", status: 429 });
   assert.equal((await problem(() => json({}, 429, { "x-ratelimit-reset": "60" }))).text, "SmartThings is limiting requests. Try again in 60 seconds.");
-  const expired = await problem(() => json({}, 401));
-  assert.equal(expired.status, 401);
-  assert.match(expired.text, /https:\/\/account\.smartthings\.com\/tokens.*token\.txt/);
+  assert.deepEqual(await problem(() => json({}, 401)), {
+    status: 401,
+    text: "SmartThings rejected the token. It has probably expired. Create a new token at https://account.smartthings.com/tokens and save it as the only line in token.txt (or the file named by SMARTTHINGS_TOKEN_FILE). Tokens last 24 hours. No restart is needed. If the token is in the MCP app's settings instead, change it there and restart the app.",
+  });
 });
 
 test("only failures that may pass are tried again", async () => {
