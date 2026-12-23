@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { SpeakerError } from "./errors.mjs";
 
 const API = "https://api.smartthings.com/v1";
 const ATTEMPTS = 3;
@@ -7,14 +8,6 @@ const MAX_PAGES = 50;
 
 export const TOKEN_HELP =
   "Create a new token at https://account.smartthings.com/tokens and save it as the only line in token.txt (or the file named by SMARTTHINGS_TOKEN_FILE). Tokens last 24 hours. No restart is needed. If the token is in the MCP app's settings instead, change it there and restart the app.";
-
-/** An error whose message is safe and useful to show to the person. */
-export class SpeakerError extends Error {
-  constructor(message, { status } = {}) {
-    super(message);
-    this.status = status;
-  }
-}
 
 const capabilitiesOf = (device) =>
   (device.components?.find((c) => c.id === "main")?.capabilities ?? []).map((c) => c.id);
@@ -47,42 +40,30 @@ export class SmartThings {
    */
   async request(path, { method = "GET", body, repeatable = true } = {}) {
     for (let attempt = 1; ; attempt++) {
-      const token = await this.getToken();
-      if (!token) throw new SpeakerError(`No SmartThings token found. ${TOKEN_HELP}`);
-
-      let res;
-      try {
-        res = await this.fetch(API + path, {
-          method,
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
-          body: body && JSON.stringify(body),
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (res.ok) return await res.json();
-      } catch { /* no answer, or one that can't be read: handled below */ }
-
-      const limited = res?.status === 429;
-      const brief = !res || res.ok || res.status >= 500;
-      const asked = limited ? waitAsked(res) : 0;
-      const wait = asked || this.retryMs * 2 ** (attempt - 1);
-      if (attempt < ATTEMPTS && wait <= LONGEST_WAIT_MS && (limited || (brief && repeatable))) {
-        await res?.body?.cancel().catch(() => {});
-        await sleep(wait);
-        continue;
-      }
-      throw await this.explain(res, asked);
+      const { data, res } = await this.#once(path, method, body);
+      if (data) return data;
+      const wait = waitAsked(res) || this.retryMs * 2 ** (attempt - 1);
+      if (attempt === ATTEMPTS || wait > LONGEST_WAIT_MS || !worthRepeating(res, repeatable)) throw await explain(res);
+      await sleep(wait);
     }
   }
 
-  async explain(res, wait) {
-    if (!res) return new SpeakerError("Couldn't reach SmartThings. Check the internet connection and try again.");
-    const { status } = res;
-    if (res.ok) return new SpeakerError("SmartThings sent an answer that couldn't be read. Try again.", { status });
-    if (status === 401) return new SpeakerError(`SmartThings rejected the token. It has probably expired. ${TOKEN_HELP}`, { status });
-    const reason = await reasonIn(res);
-    if (status === 403) return new SpeakerError(`The token isn't allowed to do this. Create one that can list, see and control devices. ${reason}`.trim(), { status });
-    if (status === 429) return new SpeakerError(`SmartThings is limiting requests. ${wait ? `Try again in ${Math.ceil(wait / 1000)} seconds.` : "Wait a minute and try again."}`, { status });
-    return new SpeakerError(`SmartThings returned an error (${status}). ${reason}`.trim(), { status });
+  /** One try. Gives the data, or the failed answer, or neither if nothing came back. */
+  async #once(path, method, body) {
+    const token = await this.getToken();
+    if (!token) throw new SpeakerError(`No SmartThings token found. ${TOKEN_HELP}`);
+    let res;
+    try {
+      res = await this.fetch(API + path, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+        body: body && JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+      });
+      return res.ok ? { data: await res.json() } : { res };
+    } catch {
+      return { res };
+    }
   }
 
   async audioDevices() {
@@ -130,11 +111,34 @@ export class SmartThings {
   }
 }
 
+/** A limited request didn't run. After no answer, an unreadable one or a server error, it may have. */
+function worthRepeating(res, repeatable) {
+  if (res?.status === 429) return true;
+  return repeatable && (!res || res.ok || res.status >= 500);
+}
+
 /** How long a 429 answer asks to wait, in milliseconds. */
 function waitAsked(res) {
+  if (res?.status !== 429) return 0;
   const seconds = Number(res.headers.get("retry-after"));
   if (seconds > 0) return seconds * 1000;
   // Documented as seconds, but milliseconds have been seen. The limits are per minute, so more than 60 isn't seconds.
   const reset = Number(res.headers.get("x-ratelimit-reset"));
-  return reset > 60 ? reset : reset > 0 ? reset * 1000 : 0;
+  return reset > 60 ? reset : reset * 1000;
+}
+
+async function explain(res) {
+  if (!res) return new SpeakerError("Couldn't reach SmartThings. Check the internet connection and try again.");
+  const { status } = res;
+  if (res.ok) return new SpeakerError("SmartThings sent an answer that couldn't be read. Try again.", { status });
+  if (status === 401) return new SpeakerError(`SmartThings rejected the token. It has probably expired. ${TOKEN_HELP}`, { status });
+  if (status === 429) {
+    const seconds = Math.ceil(waitAsked(res) / 1000);
+    const when = seconds ? `Try again in ${seconds} seconds.` : "Wait a minute and try again.";
+    return new SpeakerError(`SmartThings is limiting requests. ${when}`, { status });
+  }
+  const what = status === 403
+    ? "The token isn't allowed to do this. Create one that can list, see and control devices."
+    : `SmartThings returned an error (${status}).`;
+  return new SpeakerError(`${what} ${await reasonIn(res)}`.trim(), { status });
 }

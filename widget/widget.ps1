@@ -2,6 +2,7 @@
 #   -Install   puts a shortcut on the desktop and starts the widget from it
 #   The other options let test-widget/widget.ps1 run a separate copy with a stand-in speaker.
 # Keep this file ASCII: Windows PowerShell misreads other characters.
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Bridge', Justification = 'Start-Bridge uses it')]
 param(
   [switch]$Install,
   [string]$Bridge = (Join-Path $PSScriptRoot 'bridge.mjs'),
@@ -57,7 +58,7 @@ foreach ($id in [regex]::Matches([IO.File]::ReadAllText((Join-Path $PSScriptRoot
 # ---- Saved state: place, pin, and the settings last sent (the speaker can't report those)
 $sent = @{}
 $saved = $null
-try { $saved = [IO.File]::ReadAllText($StateFile) | ConvertFrom-Json } catch { }
+try { $saved = [IO.File]::ReadAllText($StateFile) | ConvertFrom-Json } catch { Write-Verbose "No saved state: $_" }
 if ($saved.sent) { foreach ($p in $saved.sent.PSObject.Properties) { $sent[$p.Name] = $p.Value } }
 
 function Save-State {
@@ -65,7 +66,7 @@ function Save-State {
     left = $window.Left; top = $window.Top; onTop = $window.Topmost
     expanded = $ui.Settings.Visibility -eq 'Visible'; sent = $sent
   }
-  try { [IO.File]::WriteAllText($StateFile, (ConvertTo-Json $state)) } catch { }
+  try { [IO.File]::WriteAllText($StateFile, (ConvertTo-Json $state)) } catch { Write-Verbose "State not saved: $_" }
 }
 
 # ---- Talking to the bridge
@@ -132,8 +133,7 @@ function Receive-Lines {
     }
     $script:reading = $proc.StandardOutput.ReadLineAsync()
     $m = $line | ConvertFrom-Json
-    if ($m.fatal) { Show-Notice $m.fatal }
-    elseif ($m.ask) { Show-Question $m }
+    if ($m.ask) { Show-Question $m }
     elseif ($pending.ContainsKey([int]$m.id)) {
       $job = $pending[[int]$m.id]
       $pending.Remove([int]$m.id)
@@ -428,7 +428,7 @@ $ui.MenuStartup.Add_Click({
 $window.Add_MouseEnter({ if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 10) { Update-Status } })
 
 $window.Add_SizeChanged({
-    param($s, $e)
+    $e = $args[1]
     if (-not $e.HeightChanged -or $e.PreviousSize.Height -eq 0) { return }
     # In the lower half of the screen it grows upwards, so it never runs off the bottom.
     $area = Get-WorkArea
@@ -449,7 +449,7 @@ $window.Add_ContentRendered({
   })
 $window.Add_Closing({ $script:quitting = $true; Save-State })
 $window.Add_Closed({ $window.Dispatcher.InvokeShutdown() })
-$window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; Show-Notice "Widget error: $($e.Exception.Message)" })
+$window.Dispatcher.Add_UnhandledException({ $args[1].Handled = $true; Show-Notice "Widget error: $($args[1].Exception.Message)" })
 
 $area = [Windows.SystemParameters]::WorkArea
 $window.Left = if ($null -ne $saved.left) { $saved.left } else { $area.Right - $window.Width - 16 }
@@ -471,7 +471,7 @@ $window.Show()
 [void]$window.Activate()
 [Windows.Threading.Dispatcher]::Run()
 
-if ($proc) { try { $proc.StandardInput.Close() } catch { } }
+if ($proc) { try { $proc.StandardInput.Close() } catch { Write-Verbose "Already closed: $_" } }
 $single.ReleaseMutex()
 $single.Dispose()
 if (-not $quitting) {

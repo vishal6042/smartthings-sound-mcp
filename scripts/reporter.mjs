@@ -1,20 +1,30 @@
-// A reporter for "node --test" that writes every result as JSON, for scripts/report.mjs.
+// A reporter for "node --test" that writes every result as JSON, for scripts/report.mjs and scripts/quality.mjs.
 import { basename } from "node:path";
 
-const systems = { win32: "Windows", darwin: "macOS", linux: "Linux" };
+const SYSTEMS = new Map([["win32", "Windows"], ["darwin", "macOS"], ["linux", "Linux"]]);
+const ENDED = new Set(["test:pass", "test:fail"]);
+
+/** A result for a whole file or group isn't a test. */
+const isTest = ({ type, data }) => ENDED.has(type) && data.details?.type !== "suite" && basename(data.name) !== fileOf(data);
+const fileOf = (data) => basename(data.file ?? "");
+
+function resultOf(type, data) {
+  if (type === "test:fail") return "failed";
+  return data.skip || data.todo ? "skipped" : "passed";
+}
+
+function errorOf(type, { details }) {
+  if (type !== "test:fail") return undefined;
+  const { error } = details;
+  return String(error?.cause?.message ?? error?.message ?? "");
+}
 
 export default async function* reporter(events) {
   const tests = [];
   for await (const { type, data } of events) {
-    if (type !== "test:pass" && type !== "test:fail") continue;
-    const file = basename(data.file ?? "");
-    if (data.details?.type === "suite" || basename(data.name) === file) continue; // a whole file, not a test
-    const error = data.details?.error;
-    tests.push({
-      file, name: data.name, ms: Math.round(data.details?.duration_ms ?? 0),
-      result: type === "test:fail" ? "failed" : data.skip || data.todo ? "skipped" : "passed",
-      error: type === "test:fail" ? String(error?.cause?.message ?? error?.message ?? "") : undefined,
-    });
+    if (!isTest({ type, data })) continue;
+    tests.push({ file: fileOf(data), name: data.name, ms: Math.round(data.details.duration_ms), result: resultOf(type, data), error: errorOf(type, data) });
   }
-  yield JSON.stringify({ where: `${systems[process.platform] ?? process.platform}, Node ${process.versions.node.split(".")[0]}`, tests });
+  const system = SYSTEMS.get(process.platform) ?? process.platform;
+  yield JSON.stringify({ where: `${system}, Node ${process.versions.node.split(".")[0]}`, tests });
 }

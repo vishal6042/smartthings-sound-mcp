@@ -18,7 +18,7 @@ function Wait-Operation($Operation, $Type) {
 }
 function Get-Info($Session) {
   $title = ''
-  try { $title = [string](Wait-Operation ($Session.TryGetMediaPropertiesAsync()) $Properties).Title } catch { }
+  try { $title = [string](Wait-Operation ($Session.TryGetMediaPropertiesAsync()) $Properties).Title } catch { Write-Verbose "No title: $_" }
   [ordered]@{ app = $Session.SourceAppUserModelId; status = "$($Session.GetPlaybackInfo().PlaybackStatus)"; title = $title }
 }
 

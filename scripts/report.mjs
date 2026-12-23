@@ -6,6 +6,11 @@ import { join } from "node:path";
 const KINDS = {
   "server.test.mjs": ["Tools and limits", "Each tool sends the right command, and nothing goes over the volume limit without approval."],
   "reliability.test.mjs": ["Failures and settings", "Network drops, rate limits, refused tokens, wrong settings and cancelled requests are handled."],
+  "tools.test.mjs": ["Tool contracts", "Every tool works when all is well, and explains itself when something fails."],
+  "details.test.mjs": ["Exact words and edges", "The requests, messages, limits and tool list are exactly right."],
+  "setup.test.mjs": ["Setup check and playback", "The setup check gives the right advice, and Windows playback problems are explained."],
+  "programs.test.mjs": ["Real programs", "The server, its check command and the widget's connection really start, answer and end."],
+  "quality.test.mjs": ["Quality gate", "A low score, a missed target or a missing measurement stops a release."],
   "bridge.test.mjs": ["Widget connection", "The widget uses the same tools and limits as an AI app."],
   "widget.ps1": ["Desktop widget", "The real window is opened and its controls are used, with a stand-in speaker."],
 };
@@ -42,10 +47,12 @@ const sections = [...kinds].filter(([, names]) => names.size).map(([file, names]
   const where = runs.map((r) => r.where).filter((w) => [...names.values()].some((m) => m.has(w)));
   const rows = [...names].map(([name, m]) => {
     const errors = [...m].filter(([, t]) => t.error).map(([w, t]) => `<pre>${safe(w)}: ${safe(t.error)}</pre>`).join("");
-    return `<tr><th scope="row">${safe(name)}${errors}</th>${where.map((w) => cell(m.get(w))).join("")}</tr>`;
+    const cells = where.map((w) => cell(m.get(w))).join("");
+    return `<tr><th scope="row">${safe(name)}${errors}</th>${cells}</tr>`;
   });
+  const heads = where.map((w) => `<th>${safe(w)}</th>`).join("");
   return `<h2>${safe(titleOf(file))} (${names.size})</h2><p>${safe(KINDS[file]?.[1] ?? "")}</p>
-<div class="wide"><table><thead><tr><th>Test case</th>${where.map((w) => `<th>${safe(w)}</th>`).join("")}</tr></thead><tbody>${rows.join("\n")}</tbody></table></div>`;
+<div class="wide"><table><thead><tr><th>Test case</th>${heads}</tr></thead><tbody>${rows.join("\n")}</tbody></table></div>`;
 });
 const commit = process.env.GITHUB_SHA ? `, commit ${process.env.GITHUB_SHA.slice(0, 7)}` : "";
 const html = `<!DOCTYPE html>

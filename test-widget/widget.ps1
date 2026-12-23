@@ -30,7 +30,7 @@ function Test-Sent($Line) { (Test-Path $sentLog) -and @(Get-Content $sentLog) -c
 function Assert-Soon($What, [scriptblock]$Check, $Seconds = 15) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
   while ($watch.Elapsed.TotalSeconds -lt $Seconds) {
-    try { if (& $Check) { Add-Result $What 'passed' $watch.ElapsedMilliseconds; "ok    $What ($([int]$watch.ElapsedMilliseconds) ms)"; return } } catch { }
+    try { if (& $Check) { Add-Result $What 'passed' $watch.ElapsedMilliseconds; "ok    $What ($([int]$watch.ElapsedMilliseconds) ms)"; return } } catch { Write-Verbose "Not yet: $_" }
     Start-Sleep -Milliseconds 50
   }
   $script:failed++
