@@ -193,9 +193,12 @@ The 3% limit is SonarQube's own, and the coverage targets are stricter than its 
 
 ### Releasing
 
-1. Change the version with `npm version 1.1.0 --no-git-tag-version`, and describe it in `CHANGELOG.md` under `## 1.1.0 (date)`.
-2. Commit and push to `main`.
-3. Push the tag: `git tag v1.1.0`, then `git push origin v1.1.0`.
+`main` only takes pull requests that pass the **Quality gate** check.
+
+1. On a new branch, change the version with `npm version 1.1.0 --no-git-tag-version`, and describe it in `CHANGELOG.md` under `## 1.1.0 (date)`.
+2. Open a pull request and merge it when **Quality gate** passes.
+3. Get the merged version: `git switch main`, then `git pull`.
+4. Push the tag: `git tag v1.1.0`, then `git push origin v1.1.0`.
 
 GitHub then tests the server and the widget, works out the quality score, builds the files and publishes the release, with the score and a full test report. If anything fails or the score is too low, nothing is published. The report of any other run is on its page under **Actions**.
 
@@ -215,6 +218,10 @@ Publishing to npm is off until it is set up once: publish the first version by h
 | `src/check.mjs` | The setup check |
 | `widget/widget.ps1`, `widget/widget.xaml` | The desktop widget and its layout |
 | `src/bridge.mjs`, `widget/bridge.mjs` | Connect the widget to the same tools and limits |
+
+## Security
+
+Please report security problems privately. [SECURITY.md](SECURITY.md) explains how, and what the server promises.
 
 ## Credits
 
