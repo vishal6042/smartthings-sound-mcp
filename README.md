@@ -176,7 +176,7 @@ The tests use stand-ins for SmartThings and Windows playback. They never touch a
 
 ### Quality
 
-Every push, pull request and release is measured and scored from 0 to 5 in eight areas. The quality score is their average. The **Quality gate** check fails, and a release isn't published, if the score is below **4.5** or any target is missed.
+Every push, pull request and release is measured and scored from 0 to 5 in eight areas. The quality score is their average. The **Quality gate** check fails, and a release isn't published, if the score is below **4.5** or any target is missed. On a pull request, the results are also posted as one comment, which is updated after each push.
 
 | Area | Target | Measured by | Score |
 |---|---|---|---|

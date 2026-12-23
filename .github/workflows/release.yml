@@ -24,6 +24,7 @@ jobs:
       contents: read
       actions: read
       security-events: write
+      pull-requests: write # test.yml asks for it, but comments only on pull requests
 
   github:
     name: GitHub release
