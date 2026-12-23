@@ -5,11 +5,13 @@ import { SpeakerError } from "./smartthings.mjs";
 
 const SCRIPT = fileURLToPath(new URL("pc-media.ps1", import.meta.url));
 const run = promisify(execFile);
+// The full path works even when an MCP app starts the server with a short PATH.
+const POWERSHELL = `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
 
 async function windows(...args) {
   if (process.platform !== "win32") throw new SpeakerError("Playback control works only on Windows.");
   try {
-    const { stdout } = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", SCRIPT, ...args], { timeout: 20_000, windowsHide: true });
+    const { stdout } = await run(POWERSHELL, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", SCRIPT, ...args], { timeout: 20_000, windowsHide: true });
     return JSON.parse(stdout);
   } catch (e) {
     console.error(e);

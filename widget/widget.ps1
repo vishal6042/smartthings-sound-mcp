@@ -1,10 +1,12 @@
 # A small desktop widget for the speaker. It runs bridge.mjs, which uses the same tools and limits as the MCP server.
 #   -Install   puts a shortcut on the desktop and starts the widget from it
+#   The other options let test-widget/widget.ps1 run a separate copy with a stand-in speaker.
 # Keep this file ASCII: Windows PowerShell misreads other characters.
 param(
   [switch]$Install,
   [string]$Bridge = (Join-Path $PSScriptRoot 'bridge.mjs'),
-  [string]$StateFile = (Join-Path $PSScriptRoot 'state.json')
+  [string]$StateFile = (Join-Path $PSScriptRoot 'state.json'),
+  [string]$Name = 'Speaker widget'
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot
@@ -31,9 +33,9 @@ if ($Install) {
 }
 
 # Only one widget. Starting it again brings the running one to the front.
-$showSignal = New-Object System.Threading.EventWaitHandle $false, 'AutoReset', 'Local\SmartThingsSpeakerWidgetShow'
+$showSignal = New-Object System.Threading.EventWaitHandle $false, 'AutoReset', "Local\$Name show"
 $first = $false
-$single = New-Object System.Threading.Mutex $true, 'Local\SmartThingsSpeakerWidget', ([ref]$first)
+$single = New-Object System.Threading.Mutex $true, "Local\$Name", ([ref]$first)
 if (-not $first) { [void]$showSignal.Set(); exit }
 
 Add-Type -AssemblyName PresentationFramework, System.Windows.Forms, System.Drawing
@@ -45,10 +47,11 @@ Add-Type -Namespace Speaker -Name Native -MemberDefinition @'
 '@
 
 $window = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widget.xaml')))
+$window.Title = $Name
 $ui = @{}
-foreach ($name in [regex]::Matches([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widget.xaml')), '<(?:Window|Border|StackPanel|Button|ToggleButton|Slider|TextBlock|Ellipse|MenuItem) x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value }) {
-  $found = $window.FindName($name)
-  if ($found) { $ui[$name] = $found }
+foreach ($id in [regex]::Matches([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widget.xaml')), '<(?:Window|Border|StackPanel|Button|ToggleButton|Slider|TextBlock|Ellipse|MenuItem) x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value }) {
+  $found = $window.FindName($id)
+  if ($found) { $ui[$id] = $found }
 }
 
 # ---- Saved state: place, pin, and the settings last sent (the speaker can't report those)
@@ -76,7 +79,7 @@ $limit = 100
 $known = @{ volume = $null; muted = $false; app = $null; playing = $false }
 $volumeSentAt = [datetime]::MinValue
 $refreshedAt = [datetime]::MinValue
-$setting = $false   # true while the code, not the person, moves a slider
+$setting = $false   # true while the code, not the person, changes a control
 $dirty = @{}
 $quitting = $false
 $statusFailed = $false
@@ -182,6 +185,12 @@ function Set-Slider($Slider, $Value) {
   $script:setting = $false
 }
 
+function Set-Checked($Button, $Value) {
+  $script:setting = $true
+  $Button.IsChecked = $Value
+  $script:setting = $false
+}
+
 function Show-Volume {
   $ui.VolumeText.Text = [string][int]$ui.Volume.Value
   $ui.Volume.Foreground = if ($ui.Volume.Value -gt $limit) { [Windows.Media.Brushes]::Orange } else { $window.FindResource('Accent') }
@@ -219,11 +228,11 @@ function Show-Settings {
   foreach ($n in $switches.Keys) {
     if (Test-Pending $switches[$n]) { continue }
     $value = $sent[$switches[$n]]
-    $ui[$n].IsChecked = $value -eq $true
+    Set-Checked $ui[$n] ($value -eq $true)
     $ui[$n].Tag = if ($null -eq $value) { '?' } elseif ($value) { 'On' } else { 'Off' }
   }
   if (-not (Test-Pending 'set_sound_mode')) {
-    foreach ($n in $modes.Keys) { $ui[$n].IsChecked = $sent['set_sound_mode'] -eq $modes[$n] }
+    foreach ($n in $modes.Keys) { Set-Checked $ui[$n] ($sent['set_sound_mode'] -eq $modes[$n]) }
   }
 }
 
@@ -242,8 +251,8 @@ $onStatus = {
   }
   $s = $r.text | ConvertFrom-Json
   $ui.SpeakerName.Text = $s.name
-  $ui.Dot.ToolTip = "Power: $($s.power)   Input: $($s.input)"
-  Set-Dot $(if ($s.power -eq 'off') { '#707070' } else { '#6CCB5F' })
+  $ui.Dot.ToolTip = "Power: $($s.power)   Input: $($s.input)$(if ($s.connection -eq 'offline') { '   Offline' })"
+  Set-Dot $(if ($s.power -eq 'off' -or $s.connection -eq 'offline') { '#707070' } else { '#6CCB5F' })
   $script:limit = $s.volumeLimit
   $busy = $dirty.Volume -or (Test-Pending 'set_volume') -or ([datetime]::Now - $volumeSentAt).TotalSeconds -lt 6
   if ($null -ne $s.volume -and -not $busy) {
@@ -290,7 +299,7 @@ function Send-Setting($Tool, $Argument, $Value) {
 
 $onMute = {
   param($r, $muted)
-  if ($r.error) { Show-Notice $r.text } else { $known.muted = $muted }
+  if ($r.error) { $known.muted = -not $muted; Show-Notice $r.text }
   Show-Mute
 }
 
@@ -343,30 +352,31 @@ $ui.Mute.Add_Click({
     if (Test-Pending 'set_mute') { return }
     Hide-Notice
     $muted = -not $known.muted
+    $known.muted = $muted   # shown at once, and put back if it fails
+    Show-Mute
     Invoke-Tool 'set_mute' @{ muted = $muted } $onMute $muted
   })
 $ui.Play.Add_Click({ Send-Playback $(if ($known.playing) { 'pause' } else { 'play' }) })
 $ui.Next.Add_Click({ Send-Playback 'next' })
 $ui.Previous.Add_Click({ Send-Playback 'previous' })
-foreach ($n in $switches.Keys) {
-  $ui[$n].Uid = $n
-  $ui[$n].Add_Click({
-      param($s)
-      $tool = $switches[$s.Uid]
-      if (Test-Pending $tool) { $s.IsChecked = $s.Tag -eq 'On'; return }
-      $on = $sent[$tool] -ne $true
-      $s.IsChecked = $on; $s.Tag = if ($on) { 'On' } else { 'Off' }
-      Send-Setting $tool 'on' $on
-    })
+# Checked and Unchecked, not Click: screen readers switch a button without clicking it.
+$onSwitch = {
+  param($s)
+  if ($setting) { return }
+  $tool = $switches[$s.Uid]
+  if (Test-Pending $tool) { Set-Checked $s ($s.Tag -eq 'On'); return }
+  $on = [bool]$s.IsChecked
+  $s.Tag = if ($on) { 'On' } else { 'Off' }
+  Send-Setting $tool 'on' $on
 }
-foreach ($n in $modes.Keys) {
-  $ui[$n].Uid = $n
-  $ui[$n].Add_Click({
-      param($s)
-      foreach ($m in $modes.Keys) { $ui[$m].IsChecked = $m -eq $s.Uid }
-      Send-Setting 'set_sound_mode' 'mode' $modes[$s.Uid]
-    })
+$onMode = {
+  param($s)
+  if ($setting) { return }
+  foreach ($m in $modes.Keys) { Set-Checked $ui[$m] ($m -eq $s.Uid) }
+  Send-Setting 'set_sound_mode' 'mode' $modes[$s.Uid]
 }
+foreach ($n in $switches.Keys) { $ui[$n].Uid = $n; $ui[$n].Add_Checked($onSwitch); $ui[$n].Add_Unchecked($onSwitch) }
+foreach ($n in $modes.Keys) { $ui[$n].Uid = $n; $ui[$n].Add_Checked($onMode); $ui[$n].Add_Unchecked($onMode) }
 $ui.Yes.Add_Click({ Send-Answer $true })
 $ui.No.Add_Click({ Send-Answer $false })
 $ui.GetToken.Add_Click({ Start-Process 'https://account.smartthings.com/tokens' })

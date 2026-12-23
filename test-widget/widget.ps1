@@ -1,0 +1,93 @@
+# Opens a separate copy of the desktop widget with a stand-in speaker and uses its controls. Needs a Windows desktop.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace Test -Name Native -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string name);'
+$UIA = [Windows.Automation.AutomationElement]
+$title = "Speaker widget test $PID"
+$dir = Join-Path ([IO.Path]::GetTempPath()) "speaker-widget-test-$PID"
+[void](New-Item -ItemType Directory $dir)
+$env:FAKE_DIR = $dir
+$sentLog = Join-Path $dir 'sent.log'
+$stateFile = Join-Path $dir 'state.json'
+$errors = Join-Path $dir 'errors.txt'
+$failed = 0
+
+function Get-Window { $h = [Test.Native]::FindWindow([NullString]::Value, $title); if ($h -ne [IntPtr]::Zero) { $UIA::FromHandle($h) } }
+function Get-Control($Id) { (Get-Window).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, $Id)) }
+function Get-Label($Id) { $c = Get-Control $Id; if ($c) { $c.Current.Name } }
+function Get-Height { (Get-Window).Current.BoundingRectangle.Height }
+function Invoke-Button($Id) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Switch-Button($Id) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
+function Set-Slider($Id, $Value) { (Get-Control $Id).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($Value) }
+function Test-Sent($Line) { (Test-Path $sentLog) -and @(Get-Content $sentLog) -contains $Line }
+
+# Passes as soon as the check is true, and fails if that takes more than 15 seconds.
+function Assert-Soon($What, [scriptblock]$Check) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  while ($watch.Elapsed.TotalSeconds -lt 15) {
+    try { if (& $Check) { "ok    $What"; return } } catch { }
+    Start-Sleep -Milliseconds 50
+  }
+  $script:failed++
+  "FAIL  $What"
+}
+
+[IO.File]::WriteAllText($stateFile, '{"left":100,"top":100,"expanded":true}')
+$widget = Start-Process powershell.exe -PassThru -WindowStyle Hidden -RedirectStandardError $errors -ArgumentList (
+  "-NoProfile -Sta -ExecutionPolicy RemoteSigned -File `"$PSScriptRoot\..\widget\widget.ps1`" -Bridge `"$PSScriptRoot\fake-bridge.mjs`" -StateFile `"$stateFile`" -Name `"$title`"")
+[void]$widget.Handle   # keeps the exit code readable
+try {
+  Assert-Soon 'opens and shows the speaker' { (Get-Label 'SpeakerName') -eq 'Test Speaker' -and (Get-Label 'VolumeText') -eq '15' }
+  Assert-Soon 'shows what is playing' { (Get-Label 'Track') -eq 'Test song' }
+  if ($failed) { throw 'The widget did not start.' }
+  $height = Get-Height
+
+  Set-Slider 'Volume' 22
+  Assert-Soon 'sends the volume' { Test-Sent 'setVolume 22' }
+
+  Set-Slider 'Volume' 60
+  Assert-Soon 'asks above the limit' { (Get-Label 'NoticeText') -match 'limit is 40' }
+  Invoke-Button 'No'
+  Assert-Soon 'cancel puts the old volume back' { (Get-Label 'VolumeText') -eq '22' -and (Get-Height) -eq $height }
+  Assert-Soon 'cancel sends nothing' { -not (Test-Sent 'setVolume 60') }
+
+  Set-Slider 'Volume' 55
+  Assert-Soon 'asks again' { (Get-Height) -gt $height }
+  Assert-Soon 'nothing is sent before approval' { -not (Test-Sent 'setVolume 55') }
+  Invoke-Button 'Yes'
+  Assert-Soon 'allow sends it' { Test-Sent 'setVolume 55' }
+
+  Invoke-Button 'Mute'
+  Assert-Soon 'mutes' { Test-Sent 'mute' }
+  Invoke-Button 'Play'
+  Assert-Soon 'pauses' { Test-Sent 'pause' }
+  Set-Slider 'Bass' 3
+  Assert-Soon 'sets bass' { Test-Sent 'execute /sec/networkaudio/tone x.com.samsung.networkaudio.bass=3' }
+  Set-Slider 'Treble' -2
+  Assert-Soon 'sets treble' { Test-Sent 'execute /sec/networkaudio/tone x.com.samsung.networkaudio.treble=-2' }
+  Switch-Button 'ModeMusic'
+  Assert-Soon 'sets the sound mode' { Test-Sent 'execute /sec/networkaudio/soundmode x.com.samsung.networkaudio.soundmode=music' }
+  foreach ($s in @('Night', 'advancedaudio x.com.samsung.networkaudio.nightmode'), @('Voice', 'av/soundsetting activevoiceamplifier'), @('SpaceFit', 'av/soundsetting spacefitsound'), @('AutoVolume', 'av/soundsetting autovolume')) {
+    Switch-Button $s[0]
+    Assert-Soon "turns $($s[0]) on" { Test-Sent "execute /sec/networkaudio/$($s[1])=1" }
+  }
+  Assert-Soon 'remembers what was sent' { ([IO.File]::ReadAllText($stateFile) | ConvertFrom-Json).sent.set_night_mode -eq $true }
+  Switch-Button 'Night'
+  Assert-Soon 'turns Night off again' { Test-Sent 'execute /sec/networkaudio/advancedaudio x.com.samsung.networkaudio.nightmode=0' }
+
+  [IO.File]::WriteAllText((Join-Path $dir 'expired'), '')
+  Set-Slider 'Volume' 20
+  Assert-Soon 'offers a new token when the old one is refused' { (Get-Label 'NoticeText') -match 'needs a new token' -and (Get-Control 'PasteToken') }
+
+  Invoke-Button 'Close'
+  Assert-Soon 'closes' { $widget.HasExited -and $widget.ExitCode -eq 0 }
+  Assert-Soon 'leaves no process behind' { -not (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*fake-bridge.mjs*' }) }
+}
+catch { $failed++; "FAIL  $_" }
+finally {
+  if (-not $widget.HasExited) { Stop-Process -Id $widget.Id -Force }
+  if ($failed) { Get-Content $errors, $sentLog -ErrorAction SilentlyContinue }
+  Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+}
+if ($failed) { "$failed failed"; exit 1 }
+'The widget works.'

@@ -14,7 +14,7 @@ This is an unofficial project. It isn't made or supported by Samsung.
 
 | Tool | What it does | How it works |
 |---|---|---|
-| `speaker_status` | Shows power, volume, mute, input and what is playing on this PC | SmartThings and Windows |
+| `speaker_status` | Shows whether the speaker is online, its power, volume, mute, input and what is playing on this PC | SmartThings and Windows |
 | `set_volume` | Sets the volume from 0 to 100 | SmartThings |
 | `set_mute` | Mutes or unmutes | SmartThings |
 | `set_bass`, `set_treble` | Sets the bass or treble from -6 to 6 | SmartThings, undocumented |
@@ -46,9 +46,11 @@ This is an unofficial project. It isn't made or supported by Samsung.
    npm install
    ```
 
+   Or download the zip from [Releases](https://github.com/vishal6042/smartthings-mcp/releases), which needs no `npm install`. On Windows, right-click the zip, choose **Properties**, tick **Unblock**, then extract it. Otherwise Windows blocks the playback and widget scripts.
+
 2. Create a token at https://account.smartthings.com/tokens. Allow it to list, see and control devices.
 3. In the project folder, create a file called `token.txt` with the token as its only line. Git ignores this file. Never share it or paste the token into a chat.
-4. In `config.json`, set `speaker` to part of your speaker's name in SmartThings.
+4. In `config.json`, set `speaker` to part of your speaker's name in SmartThings. The zip has no `config.json`, so create one: `{ "speaker": "Music Studio", "maxVolume": 40 }`.
 5. Check that it works. This changes nothing on the speaker:
 
    ```
@@ -63,18 +65,25 @@ Start Claude Code in the project folder and approve the `smartthings-sound` serv
 
 ### Connect it to another MCP app
 
-Add this to the app's MCP settings, with the full path to your copy:
+It works with apps that can start an MCP server on your computer, such as Claude Desktop, Cursor and VS Code. Web-only apps that need a server address on the internet aren't supported.
+
+Add this to the app's MCP settings, with the full path to your copy. In VS Code's `mcp.json`, use `servers` instead of `mcpServers`.
 
 ```json
 {
   "mcpServers": {
     "smartthings-sound": {
       "command": "node",
-      "args": ["C:/path/to/smartthings-mcp/index.mjs"]
+      "args": ["C:/path/to/smartthings-mcp/index.mjs"],
+      "env": { "SMARTTHINGS_SPEAKER": "Music Studio" }
     }
   }
 }
 ```
+
+`env` is optional. See [Settings](#settings).
+
+Going over the volume limit needs an app that can show an approval question (MCP calls this elicitation). In other apps, volumes above the limit are always refused.
 
 ### Desktop widget (Windows)
 
@@ -97,18 +106,18 @@ This puts a **Speaker widget** shortcut on your desktop and starts it. It needs 
 
 SmartThings personal access tokens last 24 hours. Replace the line in `token.txt` with a new one. No restart is needed. Playback control keeps working without a token.
 
-You can also use the `SMARTTHINGS_ACCESS_TOKEN` environment variable. If `token.txt` has a token, that one is used.
+## Settings
 
-## Limits you control
+Use `config.json` or environment variables, then restart the server. Environment variables win.
 
-Set these in `config.json`, then restart the server.
+| `config.json` | Environment variable | What it does |
+|---|---|---|
+| `speaker` | `SMARTTHINGS_SPEAKER` | The speaker's SmartThings name, or part of it. The server controls no other SmartThings device. If empty, it uses the only device with volume control, and stops if there are several. |
+| `maxVolume` | `SMARTTHINGS_MAX_VOLUME` | Going above this volume needs a person's approval. If the app can't ask, or nobody approves, nothing changes. Default: 40. |
+| | `SMARTTHINGS_TOKEN_FILE` | A token file to use instead of `token.txt`. |
+| | `SMARTTHINGS_ACCESS_TOKEN` | The token itself, used only if there is no token file. Changing it needs a restart. |
 
-| Setting | What it does |
-|---|---|
-| `speaker` | Part of the speaker's SmartThings name. The server controls no other SmartThings device. |
-| `maxVolume` | Going above this volume needs a person's approval. If the app can't ask, or nobody approves, nothing changes. |
-
-The server enforces both, not the AI. Two things to know:
+The server enforces the speaker choice and the volume limit, not the AI. Two things to know:
 
 - An agent that can edit files in this folder could change `config.json`, so keep file edits on approval.
 - The volume limit covers only this server. The Samsung app, the remote and other apps can still go louder.
@@ -119,6 +128,8 @@ The server enforces both, not the AI. Two things to know:
 - **Undocumented controls can break.** Those same settings use SmartThings addresses that Samsung doesn't document, so an update could stop them working.
 - **Playback is for music on this PC**, such as YouTube in a browser. SmartThings doesn't offer play or pause for the Music Studio 5, so the server uses Windows' own media controls. Music sent from a phone must be controlled on the phone.
 - **Playback is confirmed.** The server reports success only when Windows confirms the change. A pause must hold for 2 seconds, and is sent once more if the music restarts in that time.
+- **Brief failures are retried.** Network drops, SmartThings errors and short rate limits are tried up to three times. A link is never sent twice if it may already be playing.
+- **SmartThings has limits.** It allows roughly 10 commands a minute for each device. After that, the server says how long to wait.
 - **Several apps playing?** Nothing changes until you name one.
 
 ## Troubleshooting
@@ -127,6 +138,8 @@ The server enforces both, not the AI. Two things to know:
 |---|---|
 | "No SmartThings token found" | Create `token.txt` in the project folder, with the token on one line |
 | The token is refused | It has probably expired. Create a new one and replace the line in `token.txt` |
+| "The settings need fixing" or "config.json can't be read" | Correct the setting it names, then restart the server |
+| "SmartThings is limiting requests" | Wait for the time it gives |
 | No device matches, or more than one does | Run `npm run check`, then put a more exact name in `config.json` and restart the server |
 | "Windows sees: nothing" | Start the music on this PC first |
 | New tools don't show up | Restart the MCP app or start a new session |
@@ -135,9 +148,25 @@ The server enforces both, not the AI. Two things to know:
 
 ```
 npm test
+npm run test:widget
+npm run build
 ```
 
-The tests use stand-ins for SmartThings and Windows playback. They never touch a real speaker or your music.
+`test:widget` needs Windows, and opens a separate copy of the widget for a few seconds. `build` makes the release files in `dist/`.
+
+The tests use stand-ins for SmartThings and Windows playback. They never touch a real speaker or your music. GitHub runs them on Windows, macOS and Linux for every push to `main` and every pull request.
+
+### Releasing
+
+1. Change the version with `npm version 1.1.0 --no-git-tag-version`, and describe it in `CHANGELOG.md` under `## 1.1.0 (date)`.
+2. Commit and push to `main`.
+3. Push the tag: `git tag v1.1.0`, then `git push origin v1.1.0`.
+
+GitHub then tests the server and the widget, builds the files and publishes the release. If anything fails, nothing is published.
+
+Publishing to npm is off until it is set up once: publish the first version by hand with `npm publish`, add this repository and `release.yml` as a trusted publisher in the package's settings on npmjs.com, then set the repository variable `NPM_PUBLISH` to `true` on GitHub.
+
+### Files
 
 | File | What it holds |
 |---|---|

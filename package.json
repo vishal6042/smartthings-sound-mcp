@@ -1,18 +1,45 @@
 {
   "name": "smartthings-sound-mcp",
-  "version": "0.1.0",
-  "private": true,
+  "version": "1.0.0",
   "description": "Lets an AI agent control one Samsung speaker through SmartThings, within limits you set.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "smartthings",
+    "samsung",
+    "speaker",
+    "soundbar"
+  ],
+  "homepage": "https://github.com/vishal6042/smartthings-mcp#readme",
+  "bugs": "https://github.com/vishal6042/smartthings-mcp/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vishal6042/smartthings-mcp.git"
+  },
   "license": "MIT",
   "type": "module",
+  "bin": {
+    "smartthings-sound-mcp": "index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "check.mjs",
+    "src/",
+    "widget/bridge.mjs",
+    "widget/widget.ps1",
+    "widget/widget.xaml"
+  ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "start": "node index.mjs",
     "check": "node check.mjs",
+    "widget": "powershell -NoProfile -ExecutionPolicy RemoteSigned -File widget/widget.ps1 -Install",
     "test": "node --test",
-    "widget": "powershell -NoProfile -ExecutionPolicy RemoteSigned -File widget/widget.ps1 -Install"
+    "test:widget": "powershell -NoProfile -ExecutionPolicy RemoteSigned -File test-widget/widget.ps1",
+    "build": "node scripts/build.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
