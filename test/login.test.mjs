@@ -109,6 +109,16 @@ test("waiting for another program doesn't count as a refusal, and a place left b
   assert.deepEqual(await loginToken({ root: f.root, fetch: online, start: f.tool(), waitMs: 1_500 }), { token: "new" });
 });
 
+test("after a crash, several programs still renew the login only once", async (t) => {
+  for (let round = 0; round < 10; round++) {
+    const f = folder(t, -5), start = f.tool(), longAgo = new Date(Date.now() - 12 * MINUTE);
+    writeFileSync(f.at("data/busy"), "");
+    utimesSync(f.at("data/busy"), longAgo, longAgo);
+    const all = await Promise.all(Array.from({ length: 8 }, () => loginToken({ root: f.root, fetch: online, start, waitMs: 1_500 })));
+    assert.deepEqual([all, f.started], [Array(8).fill({ token: "new" }), ["renew"]]);
+  }
+});
+
 test("the login comes before a token saved by hand, which is the backup", async (t) => {
   const f = folder(t, 600);
   writeFileSync(join(f.path, "token.txt"), "by-hand");
