@@ -13,7 +13,7 @@ import { addVolumeTools } from "./tools/volume.mjs";
 const { version } = createRequire(import.meta.url)("../package.json");
 
 const instructions = (maxVolume) =>
-  `Controls one Samsung speaker through SmartThings, and music playing on this PC. Call speaker_status before relative changes such as "louder". SmartThings allows about 10 commands a minute, so set the final value once instead of stepping. Volume above ${maxVolume} needs the person's approval; if it is refused, don't look for another way.`;
+  `Controls one Samsung speaker through SmartThings, and music playing on this PC. Call get_speaker_status before relative changes such as "louder". SmartThings allows about 10 commands a minute, so set the final value once instead of stepping. Volume above ${maxVolume} needs the person's approval; if it is refused, don't look for another way.`;
 
 /**
  * config, from loadConfig:

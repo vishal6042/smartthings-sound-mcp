@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/vishal6042/smartthings-sound-mcp/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/vishal6042/smartthings-sound-mcp/actions/workflows/test.yml)
 [![Latest release](https://img.shields.io/github/v/release/vishal6042/smartthings-sound-mcp)](https://github.com/vishal6042/smartthings-sound-mcp/releases)
-[![Glama quality score](https://glama.ai/mcp/servers/vishal6042/smartthings-mcp/badges/score.svg)](https://glama.ai/mcp/servers/vishal6042/smartthings-mcp)
+[![Glama quality score](https://glama.ai/mcp/servers/vishal6042/smartthings-sound-mcp/badges/score.svg)](https://glama.ai/mcp/servers/vishal6042/smartthings-sound-mcp)
 [![MIT license](https://img.shields.io/github/license/vishal6042/smartthings-sound-mcp)](LICENSE)
 
 [![Quality score](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vishal6042/smartthings-sound-mcp/badges/quality.json)](#quality)
@@ -31,20 +31,21 @@ This is an unofficial project. It isn't made or supported by Samsung.
 
 | Tool | What it does | How it works |
 |---|---|---|
-| `speaker_status` | Shows whether the speaker is online, its power, volume, mute, input and what is playing on this PC | SmartThings and Windows |
+| `get_speaker_status` | Shows whether the speaker is online, its power, volume, mute, input and what is playing on this PC | SmartThings and Windows |
 | `set_volume` | Sets the volume from 0 to 100 | SmartThings |
 | `set_mute` | Mutes or unmutes | SmartThings |
 | `set_bass`, `set_treble` | Sets the bass or treble from -6 to 6 | SmartThings, undocumented |
-| `set_sound_mode` | Sets the sound mode to adaptive, standard or music | SmartThings, undocumented |
-| `set_night_mode` | Turns night mode on or off | SmartThings, undocumented |
-| `set_voice_amplifier` | Turns active voice amplifier on or off | SmartThings, undocumented |
-| `set_spacefit` | Turns SpaceFit Sound on or off | SmartThings, undocumented |
-| `set_auto_volume` | Turns auto volume on or off | SmartThings, undocumented |
+| `set_sound_mode` | Sets the sound mode to standard, music or AI Adaptive Sound | SmartThings, undocumented |
+| `set_spacefit` | Turns SpaceFit Sound Pro on or off | SmartThings, undocumented |
+| `set_auto_volume` | Turns Auto Volume on or off | SmartThings, undocumented |
+| `set_voice_amplifier` | Turns Active Voice Amplifier Pro on or off | SmartThings, undocumented |
+| `set_voice_enhancement` | Turns Voice Enhancement on or off | SmartThings, undocumented |
+| `set_night_mode` | Turns Night Mode on or off | SmartThings, undocumented |
 | `control_playback` | Plays, pauses or skips music playing on this PC | Windows |
 | `play_link` | Plays an audio file from a web address | SmartThings |
 | `list_audio_devices` | Lists devices with volume control, for setup | SmartThings |
 
-`play_link` and the "previous" action haven't been tried on a real speaker yet.
+`play_link`, `set_voice_enhancement` and the "previous" action haven't been confirmed on a real speaker yet.
 
 ## What you need
 
@@ -113,10 +114,11 @@ npm run widget
 This puts a **Speaker widget** shortcut on your desktop and starts it. It needs nothing beyond the setup above.
 
 - Drag it anywhere. It remembers its place and stays visible when you show the desktop (Win+D).
-- The pin keeps it on top of other windows. The arrow opens bass, treble, sound mode and the on/off settings.
+- Point at it to see the pin, which keeps it on top of other windows, and the close button. The sliders icon opens the sound settings, in the order of the Samsung Sound app. Point at an icon to see its name.
 - Right-click it to refresh, start it with Windows, or close it.
-- It follows the same volume limit. Above `maxVolume`, the slider turns orange and the widget asks you first.
-- Bass, treble, sound mode and the on/off settings show what the widget last sent, or `?`. Changes made elsewhere don't show, because the speaker doesn't report them.
+- It follows the same volume limit, marked by a small dot. Above it, the volume bar turns orange and the widget asks you first.
+- Volume, mute, power and playback follow changes made elsewhere, such as on your phone. The widget checks every 15 seconds, and when you point at it.
+- Bass, treble, sound mode and the on/off settings show what the widget last sent. Changes made on your phone don't show, because SmartThings doesn't report these. One that was never set here has a dashed ring, or `?`.
 - When the token expires, it shows **Get token** and **Paste token** buttons. Paste token saves the copied token to `token.txt`.
 
 ### When the token expires

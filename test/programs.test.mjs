@@ -13,27 +13,27 @@ import { createPcMedia } from "../src/pc-media.mjs";
 const program = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const badSettings = { ...process.env, SMARTTHINGS_MAX_VOLUME: "loud" };
 
-test("the real server starts and lists its tools", async () => {
+test("the real server starts and lists its tools", async (t) => {
   const client = new Client({ name: "test", version: "1" });
+  t.after(() => client.close());
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [program("index.mjs")] }));
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["control_playback", "list_audio_devices", "play_link", "set_auto_volume", "set_bass", "set_mute", "set_night_mode", "set_sound_mode", "set_spacefit", "set_treble", "set_voice_amplifier", "set_volume", "speaker_status"]);
-  await client.close();
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["control_playback", "get_speaker_status", "list_audio_devices", "play_link", "set_auto_volume", "set_bass", "set_mute", "set_night_mode", "set_sound_mode", "set_spacefit", "set_treble", "set_voice_amplifier", "set_voice_enhancement", "set_volume"]);
 });
 
-test("the real server starts from any folder, even with bad settings, and prints only MCP messages", async () => {
+test("the real server starts from any folder, even with bad settings, and prints only MCP messages", async (t) => {
   const client = new Client({ name: "test", version: "1" });
+  t.after(() => client.close());
   const noise = [];
   client.onerror = (e) => noise.push(e);
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: [program("index.mjs")], cwd: tmpdir(), stderr: "ignore",
     env: badSettings,
   }));
-  assert.equal((await client.listTools()).tools.length, 13);
-  const r = await client.callTool({ name: "speaker_status", arguments: {} });
+  assert.equal((await client.listTools()).tools.length, 14);
+  const r = await client.callTool({ name: "get_speaker_status", arguments: {} });
   assert.match(r.content[0].text, /must be a whole number/);
   assert.deepEqual(noise, []);
-  await client.close();
 });
 
 test("the check command ends with an error code when something is wrong", async () => {

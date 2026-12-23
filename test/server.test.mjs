@@ -103,6 +103,7 @@ for (const tone of ["bass", "treble"]) {
 for (const [name, address, field] of [
   ["set_night_mode", "advancedaudio", "x.com.samsung.networkaudio.nightmode"],
   ["set_voice_amplifier", "av/soundsetting", "activevoiceamplifier"],
+  ["set_voice_enhancement", "advancedaudio", "x.com.samsung.networkaudio.voiceamplifier"],
   ["set_spacefit", "av/soundsetting", "spacefitsound"],
   ["set_auto_volume", "av/soundsetting", "autovolume"],
 ]) {
@@ -162,7 +163,7 @@ test("nothing playing, an unknown app or an unconfirmed pause is an error", asyn
 });
 
 test("speaker status still works if Windows playback can't be read", async () => {
-  const r = await (await setup({ sessions: new Error("no access") })).call("speaker_status");
+  const r = await (await setup({ sessions: new Error("no access") })).call("get_speaker_status");
   assert.equal(r.error, false);
   assert.equal(JSON.parse(r.text).volume, 15);
 });
@@ -176,9 +177,9 @@ test("no match or several matches stops with the device names", async () => {
 });
 
 test("missing token, expired token and other errors are clear", async () => {
-  assert.match((await (await setup({ token: "" })).call("speaker_status")).text, /No SmartThings token/);
+  assert.match((await (await setup({ token: "" })).call("get_speaker_status")).text, /No SmartThings token/);
   for (const [status, message] of [[401, /expired/], [403, /isn't allowed/], [429, /Wait a minute/], [500, /500/]]) {
-    const r = await (await setup({ httpStatus: status })).call("speaker_status");
+    const r = await (await setup({ httpStatus: status })).call("get_speaker_status");
     assert.equal(r.error, true);
     assert.match(r.text, message);
     assert.doesNotMatch(r.text, /t0ken/);

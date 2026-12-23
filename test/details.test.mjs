@@ -77,12 +77,12 @@ test("the volume is read again only if the first look doesn't confirm it", async
 
 test("the status shows every value, leaves out what is missing, and explains playback problems", async () => {
   const main = { switch: { switch: { value: "on" } }, audioVolume: { volume: { value: 7 } }, audioMute: { mute: { value: "muted" } }, "samsungvd.audioInputSource": { inputSource: { value: "wifi" } } };
-  const full = JSON.parse((await (await start({ answers: { status: { components: { main } } } })).call("speaker_status")).text);
+  const full = JSON.parse((await (await start({ answers: { status: { components: { main } } } })).call("get_speaker_status")).text);
   assert.deepEqual(full, { name: "Studio", connection: "online", power: "on", volume: 7, volumeLimit: 40, mute: "muted", input: "wifi", playingOnThisPC: [], offers: ["audioVolume", "audioMute", "audioNotification", "execute"] });
   for (const status of [{}, { components: { main: { switch: {}, audioVolume: {}, audioMute: {}, "samsungvd.audioInputSource": {} } } }]) {
     const s = await start({ answers: { status, health: json({}, 404) }, pcMedia: { list: async () => { throw new Error("No playback here."); } } });
-    assert.deepEqual(Object.keys(JSON.parse((await s.call("speaker_status")).text)), ["name", "volumeLimit", "playingOnThisPC", "offers"]);
-    assert.equal(JSON.parse((await s.call("speaker_status")).text).playingOnThisPC, "No playback here.");
+    assert.deepEqual(Object.keys(JSON.parse((await s.call("get_speaker_status")).text)), ["name", "volumeLimit", "playingOnThisPC", "offers"]);
+    assert.equal(JSON.parse((await s.call("get_speaker_status")).text).playingOnThisPC, "No playback here.");
   }
 });
 
@@ -140,7 +140,7 @@ test("a bug inside the server is logged, but not shown", async (t) => {
   const s = await start({ pcMedia: { list: async () => { throw new TypeError("secret detail"); } } });
   assert.deepEqual(await s.call("control_playback", { action: "play" }), { error: true, text: "Something went wrong inside the speaker server." });
   assert.equal(logged.mock.callCount(), 1);
-  await (await start({ token: "" })).call("speaker_status");
+  await (await start({ token: "" })).call("get_speaker_status");
   assert.equal(logged.mock.callCount(), 1, "an expected problem isn't logged as a bug");
 });
 

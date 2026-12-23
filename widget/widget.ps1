@@ -50,7 +50,7 @@ Add-Type -Namespace Speaker -Name Native -MemberDefinition @'
 $window = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widget.xaml')))
 $window.Title = $Name
 $ui = @{}
-foreach ($id in [regex]::Matches([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widget.xaml')), '<(?:Window|Border|StackPanel|Button|ToggleButton|Slider|TextBlock|Ellipse|MenuItem) x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value }) {
+foreach ($id in [regex]::Matches([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widget.xaml')), '<(?:Border|Grid|ColumnDefinition|StackPanel|Button|ToggleButton|Slider|TextBlock|Ellipse|MenuItem) x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value }) {
   $found = $window.FindName($id)
   if ($found) { $ui[$id] = $found }
 }
@@ -191,15 +191,26 @@ function Set-Checked($Button, $Value) {
   $script:setting = $false
 }
 
+function Show-VolumeColor {
+  $color = if ($known.muted) { 'Muted' } elseif ($ui.Volume.Value -gt $limit) { 'Loud' } else { 'Accent' }
+  $ui.Volume.Foreground = $window.FindResource($color)
+}
+
 function Show-Volume {
   $ui.VolumeText.Text = [string][int]$ui.Volume.Value
-  $ui.Volume.Foreground = if ($ui.Volume.Value -gt $limit) { [Windows.Media.Brushes]::Orange } else { $window.FindResource('Accent') }
+  Show-VolumeColor
+}
+
+function Show-Limit {
+  $ui.LimitMark.Visibility = if ($limit -lt 100) { 'Visible' } else { 'Collapsed' }
+  $ui.BelowLimit.Width = New-Object Windows.GridLength $limit, 'Star'
+  $ui.AboveLimit.Width = New-Object Windows.GridLength (100 - $limit), 'Star'
 }
 
 function Show-Mute {
   $ui.Mute.Content = [string][char]$(if ($known.muted) { 0xE74F } else { 0xE767 })
   $ui.Mute.ToolTip = if ($known.muted) { 'Unmute' } else { 'Mute' }
-  $ui.Volume.Opacity = if ($known.muted) { 0.45 } else { 1 }
+  Show-VolumeColor
 }
 
 function Show-Media($Sessions) {
@@ -207,6 +218,8 @@ function Show-Media($Sessions) {
   $known.app = $s.app
   $known.playing = $s.status -eq 'Playing'
   $ui.Track.Text = if (-not $s) { 'Nothing playing on this PC' } elseif ($s.title) { $s.title } else { $s.app }
+  $ui.Track.Foreground = $window.FindResource($(if ($s) { 'Ink' } else { 'Quiet' }))
+  $ui.Track.FontWeight = if ($s) { 'SemiBold' } else { 'Normal' }
   $ui.Track.ToolTip = if ($s) { $ui.Track.Text } else { 'Music sent from a phone must be controlled on the phone.' }
   $ui.Play.Content = [string][char]$(if ($known.playing) { 0xE769 } else { 0xE768 })
   $ui.Play.ToolTip = if ($known.playing) { 'Pause' } else { 'Play' }
@@ -214,7 +227,7 @@ function Show-Media($Sessions) {
 }
 
 $tones = @{ Bass = 'set_bass'; Treble = 'set_treble' }
-$switches = @{ Night = 'set_night_mode'; Voice = 'set_voice_amplifier'; SpaceFit = 'set_spacefit'; AutoVolume = 'set_auto_volume' }
+$switches = @{ SpaceFit = 'set_spacefit'; AutoVolume = 'set_auto_volume'; Voice = 'set_voice_amplifier'; Enhancement = 'set_voice_enhancement'; Night = 'set_night_mode' }
 $modes = @{ ModeAdaptive = 'adaptive'; ModeStandard = 'standard'; ModeMusic = 'music' }
 
 function Show-Settings {
@@ -230,6 +243,10 @@ function Show-Settings {
     $value = $sent[$switches[$n]]
     Set-Checked $ui[$n] ($value -eq $true)
     $ui[$n].Tag = if ($null -eq $value) { '?' } elseif ($value) { 'On' } else { 'Off' }
+    $name = [Windows.Automation.AutomationProperties]::GetName($ui[$n])
+    # The speaker can't report these, so this never claims more than what was sent.
+    $state = if ($null -eq $value) { 'not set here yet' } elseif ($value) { 'on, as last set here' } else { 'off, as last set here' }
+    $ui[$n].ToolTip = "${name}: $state`n$([Windows.Automation.AutomationProperties]::GetHelpText($ui[$n]))"
   }
   if (-not (Test-Pending 'set_sound_mode')) {
     foreach ($n in $modes.Keys) { Set-Checked $ui[$n] ($sent['set_sound_mode'] -eq $modes[$n]) }
@@ -252,8 +269,9 @@ $onStatus = {
   $s = $r.text | ConvertFrom-Json
   $ui.SpeakerName.Text = $s.name
   $ui.Dot.ToolTip = "Power: $($s.power)   Input: $($s.input)$(if ($s.connection -eq 'offline') { '   Offline' })"
-  Set-Dot $(if ($s.power -eq 'off' -or $s.connection -eq 'offline') { '#707070' } else { '#6CCB5F' })
+  Set-Dot $(if ($s.power -eq 'off' -or $s.connection -eq 'offline') { '#707689' } else { '#6CCB5F' })
   $script:limit = $s.volumeLimit
+  Show-Limit
   $busy = $dirty.Volume -or (Test-Pending 'set_volume') -or ([datetime]::Now - $volumeSentAt).TotalSeconds -lt 6
   if ($null -ne $s.volume -and -not $busy) {
     $known.volume = [int]$s.volume
@@ -271,7 +289,7 @@ $onStatus = {
 
 function Update-Status {
   $script:refreshedAt = [datetime]::Now
-  if (-not (Test-Pending 'speaker_status')) { Invoke-Tool 'speaker_status' @{} $onStatus }
+  if (-not (Test-Pending 'get_speaker_status')) { Invoke-Tool 'get_speaker_status' @{} $onStatus }
 }
 
 $onVolume = {
@@ -345,6 +363,15 @@ foreach ($n in 'Volume', 'Bass', 'Treble') {
   $ui[$n].Add_ValueChanged($touched)
   # Also counts a click that leaves the slider where it is, so an unknown level can be set to 0.
   $ui[$n].Add_PreviewMouseLeftButtonUp($touched)
+  # A press anywhere on the slider picks up the grip, so it can be dragged on without letting go.
+  [void]$ui[$n].ApplyTemplate()
+  $ui[$n].Template.FindName('PART_Track', $ui[$n]).Thumb.Add_MouseEnter({
+      param($s, $e)
+      if ($e.LeftButton -ne 'Pressed' -or $e.MouseDevice.Captured) { return }
+      $press = New-Object Windows.Input.MouseButtonEventArgs $e.MouseDevice, $e.Timestamp, 'Left'
+      $press.RoutedEvent = [Windows.UIElement]::MouseLeftButtonDownEvent
+      $s.RaiseEvent($press)
+    })
   $ui[$n].Add_MouseWheel({ param($s, $e) $s.Value += [Math]::Sign($e.Delta); $e.Handled = $true })
 }
 
@@ -403,13 +430,14 @@ function Get-WorkArea {
 
 function Show-Pin {
   $ui.Pin.Content = [string][char]$(if ($window.Topmost) { 0xE840 } else { 0xE718 })
-  $ui.Pin.Foreground = $window.FindResource($(if ($window.Topmost) { 'Accent' } else { 'Quiet' }))
+  $ui.Pin.Foreground = $window.FindResource($(if ($window.Topmost) { 'AccentInk' } else { 'Quiet' }))
   $ui.Pin.ToolTip = if ($window.Topmost) { 'On top of other windows. Click to leave it on the desktop.' } else { 'Keep on top of other windows' }
 }
 
 function Set-Expanded($Open) {
   $ui.Settings.Visibility = if ($Open) { 'Visible' } else { 'Collapsed' }
-  $ui.Expand.Content = [string][char]$(if ($Open) { 0xE70E } else { 0xE70D })
+  $ui.Expand.Foreground = $window.FindResource($(if ($Open) { 'AccentInk' } else { 'Quiet' }))
+  $ui.Expand.ToolTip = if ($Open) { 'Hide sound settings' } else { 'Sound settings' }
 }
 
 $ui.Card.Add_MouseLeftButtonDown({ $window.DragMove(); Save-State })
@@ -425,7 +453,7 @@ $ui.MenuStartup.Add_Click({
     elseif (Test-Path $startupLink) { Remove-Item $startupLink }
   })
 # Looking at the widget is a good moment to catch changes made on the phone.
-$window.Add_MouseEnter({ if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 10) { Update-Status } })
+$window.Add_MouseEnter({ if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 3) { Update-Status } })
 
 $window.Add_SizeChanged({
     $e = $args[1]
@@ -452,7 +480,7 @@ $window.Add_Closed({ $window.Dispatcher.InvokeShutdown() })
 $window.Dispatcher.Add_UnhandledException({ $args[1].Handled = $true; Show-Notice "Widget error: $($args[1].Exception.Message)" })
 
 $area = [Windows.SystemParameters]::WorkArea
-$window.Left = if ($null -ne $saved.left) { $saved.left } else { $area.Right - $window.Width - 16 }
+$window.Left = if ($null -ne $saved.left) { $saved.left } else { $area.Right - $window.Width }
 $window.Top = if ($null -ne $saved.top) { $saved.top } else { $area.Bottom - 126 }
 $window.Topmost = $saved.onTop -eq $true
 Set-Expanded ($saved.expanded -eq $true)
@@ -464,7 +492,8 @@ $tick.Interval = [timespan]::FromMilliseconds(100)
 $tick.Add_Tick({
     Receive-Lines
     if ($showSignal.WaitOne(0)) { [void]$window.Activate() }
-    if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 60) { Update-Status }
+    # Often enough to follow the phone, and far below SmartThings' limit.
+    if (([datetime]::Now - $refreshedAt).TotalSeconds -gt 15) { Update-Status }
   })
 $tick.Start()
 $window.Show()

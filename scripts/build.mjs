@@ -34,7 +34,8 @@ await client.connect(new StdioClientTransport({ command: process.execPath, args:
 const { tools } = await client.listTools();
 const started = client.getServerVersion();
 await client.close();
-if (tools.length !== 13 || started.version !== version) throw new Error(`The built server is wrong: version ${started.version}, ${tools.length} tools.`);
+const expected = JSON.parse(readFileSync(join(root, "test", "tool-list.json"), "utf8")).tools.length;
+if (tools.length !== expected || started.version !== version) throw new Error(`The built server is wrong: version ${started.version}, ${tools.length} tools.`);
 
 if (windows) run(tar, ["-a", "-cf", `${full}.zip`, full]);
 else run("zip", ["-qr", `${full}.zip`, full]);

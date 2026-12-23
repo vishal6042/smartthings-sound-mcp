@@ -66,7 +66,7 @@ test("a failure that lasts stops after three tries with a clear message", async 
 test("a long rate limit isn't waited for, and the wait is given in seconds", async () => {
   for (const [header, seconds] of [["30", 30], ["55052", 56]]) {
     const s = await setup({ on: () => json({}, 429, { "x-ratelimit-reset": header }) });
-    assert.match((await s.call("speaker_status")).text, new RegExp(`in ${seconds} seconds`));
+    assert.match((await s.call("get_speaker_status")).text, new RegExp(`in ${seconds} seconds`));
     assert.equal(s.seen.list, 1);
   }
 });
@@ -79,7 +79,7 @@ test("a link that may already be playing is never sent twice", async () => {
 
 test("a refused token isn't tried again", async () => {
   const s = await setup({ on: () => json({}, 401) });
-  await s.call("speaker_status");
+  await s.call("get_speaker_status");
   assert.equal(s.seen.list, 1);
 });
 
@@ -126,7 +126,7 @@ test("approval that comes after the request was cancelled changes nothing", asyn
 test("mute is confirmed by reading it back, and an offline speaker shows as offline", async () => {
   const s = await setup();
   assert.equal((await s.call("set_mute", { muted: true })).text, '"Music Studio" is now muted.');
-  assert.equal(JSON.parse((await s.call("speaker_status")).text).connection, "offline");
+  assert.equal(JSON.parse((await s.call("get_speaker_status")).text).connection, "offline");
 });
 
 test("an exact name wins over a longer one, and no name works with a single device", async () => {
@@ -146,6 +146,16 @@ test("tool inputs avoid what some AI apps refuse", async () => {
     assert.doesNotMatch(JSON.stringify(t.inputSchema), /"(format|default|anyOf|oneOf|\$ref)"/, t.name);
     assert.match(t.name, /^[a-z_]{1,40}$/);
     assert.ok(t.description && t.annotations, t.name);
+  }
+});
+
+test("every tool is named verb_noun, explains its inputs and says which tool to use instead", async () => {
+  const { tools } = await (await setup()).client.listTools();
+  const names = tools.map((t) => t.name);
+  for (const t of tools) {
+    assert.match(t.name, /^(get|list|set|control|play)_[a-z]+/, t.name);
+    assert.ok(names.some((n) => n !== t.name && t.description.includes(n)), `${t.name} should name an alternative`);
+    for (const [input, { description }] of Object.entries(t.inputSchema.properties ?? {})) assert.ok(description, `${t.name}: ${input}`);
   }
 });
 

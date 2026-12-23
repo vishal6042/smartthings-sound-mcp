@@ -4,10 +4,10 @@ import { SpeakerError } from "../errors.mjs";
 export function addPlaybackTools({ tool, speaker, pcMedia, maxVolume, checkVolume }) {
   tool("control_playback", {
     title: "Control playback",
-    description: "Windows only. Play, pause or skip music that is playing on this PC, such as YouTube in a browser. It can't choose music or control music sent from a phone. If several apps match, ask the person which one and pass it as app.",
+    description: "Play, pause or skip what is already open in an app on this Windows PC, such as YouTube in a browser, and wait for Windows to confirm it. If it doesn't, the answer is an error with what Windows reports. If nothing is playing, or several apps are, nothing changes and the answer lists them. It can't search for music or control music sent from a phone. To play an audio file from a web address, use play_link; to silence the speaker while the music goes on, use set_mute.",
     inputSchema: {
-      action: z.enum(["play", "pause", "next", "previous"]),
-      app: z.string().optional().describe("App name from playingOnThisPC in speaker_status. Needed only when several apps match."),
+      action: z.enum(["play", "pause", "next", "previous"]).describe("play continues paused music, pause stops it for now, next and previous change the track"),
+      app: z.string().optional().describe("App name from playingOnThisPC in get_speaker_status. Needed only when several apps are playing: ask the person which one."),
     },
     annotations: { destructiveHint: false },
   }, async ({ action, app }) => {
@@ -20,11 +20,11 @@ export function addPlaybackTools({ tool, speaker, pcMedia, maxVolume, checkVolum
   const linkVolume = Math.min(20, maxVolume);
   tool("play_link", {
     title: "Play an audio link",
-    description: `Play an audio file from a web address, only if the person asked for it. Above volume ${maxVolume}, the server asks the person to approve first.`,
+    description: `Play an audio file from a web address on the speaker, only if the person asked for that file. Above volume ${maxVolume}, the server asks the person to approve; if they refuse or the app can't ask, nothing is played. The answer says the link was sent, not that it is playing. It can't be stopped from here, only silenced with set_mute. For music that is already open on this PC, use control_playback.`,
     inputSchema: {
       // Plain string and number: some AI apps refuse a "format" or "default" in a tool's inputs.
-      url: z.string().max(2048).refine(isWebAddress, "Must be a full http or https address").describe("Direct http or https address of an audio file"),
-      level: z.number().int().min(0).max(100).optional().describe(`Volume from 0 to 100. Left out, it is ${linkVolume}.`),
+      url: z.string().max(2048).refine(isWebAddress, "Must be a full http or https address").describe("Full http or https address of the audio file itself, not of a page about it"),
+      level: z.number().int().min(0).max(100).optional().describe(`How loud to play it, from 0 to 100. Left out, it is ${linkVolume}.`),
     },
     annotations: { destructiveHint: false, openWorldHint: true },
   }, async ({ url, level = linkVolume }, signal) => {
