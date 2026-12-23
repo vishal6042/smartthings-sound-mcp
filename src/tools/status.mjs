@@ -1,7 +1,7 @@
 export function addStatusTools({ tool, speaker, pcMedia, maxVolume }) {
   tool("list_audio_devices", {
     title: "List audio devices",
-    description: "List every SmartThings device that has volume control, one per line, with its name and the capabilities it offers. Use it only for setup: to find the exact name for \"speaker\" in config.json, or after another tool says the speaker wasn't found. It can't choose the speaker: the person does that in the settings. For the chosen speaker's volume, power or input, use get_speaker_status.",
+    description: "List every SmartThings device that has volume control, one per line, with its name and the capabilities it offers. Use it only for setup: to find the exact name for this server's \"speaker\" setting, or after another tool says the speaker wasn't found. Only the person can change that setting. For the chosen speaker's volume, power or input, use get_speaker_status.",
     annotations: { readOnlyHint: true },
   }, async () => {
     const all = await speaker.devices();
