@@ -1,0 +1,5 @@
+{
+  "all": true,
+  "include": ["src/**/*.mjs", "index.mjs", "widget/bridge.mjs"],
+  "reports-dir": "reports/coverage"
+}

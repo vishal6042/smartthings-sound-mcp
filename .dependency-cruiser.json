@@ -1,0 +1,10 @@
+{
+  "forbidden": [
+    { "name": "no-circular", "severity": "error", "comment": "Modules must not depend on each other in a circle.", "from": {}, "to": { "circular": true } },
+    { "name": "no-unused-module", "severity": "error", "comment": "Every module must be used.", "from": { "orphan": true, "path": "^src" }, "to": {} },
+    { "name": "tools-stay-separate", "severity": "error", "comment": "A tool group must not use another one, or the SmartThings client directly.", "from": { "path": "^src/tools/" }, "to": { "path": "^src/(tools/|smartthings|settings|server|bridge)" } },
+    { "name": "client-knows-nothing-above", "severity": "error", "comment": "The SmartThings client must not know about the layers that use it.", "from": { "path": "^src/smartthings" }, "to": { "path": "^src/", "pathNot": "^src/errors" } },
+    { "name": "no-dev-dependency", "severity": "error", "comment": "What people install must not need development tools.", "from": { "path": "^(src|index|widget)" }, "to": { "dependencyTypes": ["npm-dev", "npm-no-pkg", "unknown"] } }
+  ],
+  "options": { "doNotFollow": { "path": "node_modules" }, "enhancedResolveOptions": { "exportsFields": ["exports"], "conditionNames": ["import", "node", "default"] }, "exclude": { "path": "find-speaker" } }
+}

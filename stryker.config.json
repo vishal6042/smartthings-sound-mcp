@@ -1,0 +1,37 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "tap",
+  "tap": {
+    "testFiles": [
+      "test/server.test.mjs",
+      "test/reliability.test.mjs",
+      "test/bridge.test.mjs",
+      "test/setup.test.mjs",
+      "test/tools.test.mjs",
+      "test/details.test.mjs"
+    ]
+  },
+  "mutate": [
+    "src/**/*.mjs"
+  ],
+  "coverageAnalysis": "perTest",
+  "reporters": [
+    "clear-text",
+    "json",
+    "html"
+  ],
+  "jsonReporter": {
+    "fileName": "reports/mutation.json"
+  },
+  "htmlReporter": {
+    "fileName": "reports/mutation.html"
+  },
+  "ignorePatterns": [
+    ".claude",
+    "dist",
+    "widget/state.json",
+    "token.txt"
+  ],
+  "tempDirName": ".stryker-tmp",
+  "timeoutMS": 10000
+}

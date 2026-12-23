@@ -5,6 +5,12 @@
 [![Glama quality score](https://glama.ai/mcp/servers/vishal6042/smartthings-mcp/badges/score.svg)](https://glama.ai/mcp/servers/vishal6042/smartthings-mcp)
 [![MIT license](https://img.shields.io/github/license/vishal6042/smartthings-sound-mcp)](LICENSE)
 
+[![Quality score](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vishal6042/smartthings-sound-mcp/badges/quality.json)](#quality)
+[![Line coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vishal6042/smartthings-sound-mcp/badges/coverage.json)](#quality)
+[![Planted bugs caught by the tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vishal6042/smartthings-sound-mcp/badges/mutation.json)](#quality)
+[![Duplicated code](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vishal6042/smartthings-sound-mcp/badges/duplication.json)](#quality)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/vishal6042/smartthings-sound-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/vishal6042/smartthings-sound-mcp)
+
 [![Node.js 20 or later](https://img.shields.io/badge/Node.js-20%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES%20modules-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/docs/Web/JavaScript/Guide/Modules)
 [![MCP SDK version](https://img.shields.io/github/package-json/dependency-version/vishal6042/smartthings-sound-mcp/@modelcontextprotocol/sdk?label=MCP%20SDK&logo=modelcontextprotocol)](https://github.com/modelcontextprotocol/typescript-sdk)
@@ -161,11 +167,29 @@ The server enforces the speaker choice and the volume limit, not the AI. Two thi
 npm test
 npm run test:widget
 npm run build
+npm run quality
 ```
 
-`test:widget` needs Windows, and opens a separate copy of the widget for a few seconds. `build` makes the release files in `dist/`.
+`test:widget` needs Windows, and opens a separate copy of the widget for a few seconds. `build` makes the release files in `dist/`. `quality` takes a minute or two and works out the score below, without the two parts that only GitHub measures: CodeQL and the PowerShell analysis.
 
-The tests use stand-ins for SmartThings and Windows playback. They never touch a real speaker or your music. GitHub runs them on Windows, macOS and Linux for every push to `main` and every pull request.
+The tests use stand-ins for SmartThings and Windows playback. They never touch a real speaker or your music. GitHub runs them on Windows and Linux for every push and pull request, and on macOS after each push to `main`.
+
+### Quality
+
+Every push, pull request and release is measured and scored from 0 to 5 in eight areas. The quality score is their average. The **Quality gate** check fails, and a release isn't published, if the score is below **4.5** or any target is missed.
+
+| Area | Target | Measured by | Score |
+|---|---|---|---|
+| Tests | All pass | Node.js test runner | Share that pass × 5 |
+| Functional coverage | Every tool is tested both working and failing | `test/tools.test.mjs` | Share of tools × 5 |
+| Code coverage | At least 90% of lines, 85% of branches, 90% of functions | c8 | Average ÷ 20 |
+| Test effectiveness | The tests catch at least 80% of bugs planted on purpose | Stryker | Percentage ÷ 20 |
+| Duplication | At most 3% | jscpd | 5, minus 1 for each 3% |
+| Architecture | No circular dependencies, unused modules or broken layer rules | dependency-cruiser | 5, minus 1 for each |
+| Maintainability | No errors, and no function with a complexity above 10 | ESLint, SonarJS rules, PSScriptAnalyzer | 5, minus 0.5 for each error and 0.1 for each warning |
+| Security | No alerts in the code, and no package with a high or critical hole | CodeQL, ESLint security rules, npm audit | 5, minus 1 for each alert, 5 for each high or critical hole, 0.5 for each moderate and 0.1 for each low |
+
+The 3% limit is SonarQube's own, and the coverage targets are stricter than its 80%. The score itself is this project's own, not a SonarQube rating. The widget's PowerShell code counts in duplication, maintainability and its own test, but not in code coverage or test effectiveness. OpenSSF Scorecard separately rates how safely the repository is run.
 
 ### Releasing
 
@@ -173,7 +197,7 @@ The tests use stand-ins for SmartThings and Windows playback. They never touch a
 2. Commit and push to `main`.
 3. Push the tag: `git tag v1.1.0`, then `git push origin v1.1.0`.
 
-GitHub then tests the server and the widget, builds the files and publishes the release, with a full test report attached. If anything fails, nothing is published. The report of any other run is on its page under **Actions**.
+GitHub then tests the server and the widget, works out the quality score, builds the files and publishes the release, with the score and a full test report. If anything fails or the score is too low, nothing is published. The report of any other run is on its page under **Actions**.
 
 Publishing to npm is off until it is set up once: publish the first version by hand with `npm publish`, add this repository and `release.yml` as a trusted publisher in the package's settings on npmjs.com, then set the repository variable `NPM_PUBLISH` to `true` on GitHub.
 
@@ -181,13 +205,16 @@ Publishing to npm is off until it is set up once: publish the first version by h
 
 | File | What it holds |
 |---|---|
-| `src/server.mjs` | The tools and the limits |
+| `src/server.mjs` | Puts the parts together |
+| `src/tools/` | The tools, grouped by what they control |
+| `src/speaker.mjs` | Finds the one allowed speaker and talks to it |
+| `src/approval.mjs` | The volume limit and its approval question |
 | `src/smartthings.mjs` | Requests to SmartThings |
 | `src/pc-media.mjs`, `src/pc-media.ps1` | Playback on Windows |
 | `src/settings.mjs` | Reads the settings and token |
-| `check.mjs` | The setup check |
+| `src/check.mjs` | The setup check |
 | `widget/widget.ps1`, `widget/widget.xaml` | The desktop widget and its layout |
-| `src/bridge.mjs`, `widget/bridge.mjs` | Connect the widget to the tools and limits in `src/server.mjs` |
+| `src/bridge.mjs`, `widget/bridge.mjs` | Connect the widget to the same tools and limits |
 
 ## Credits
 

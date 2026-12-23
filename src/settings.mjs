@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
-import { SpeakerError } from "./smartthings.mjs";
+import { SpeakerError } from "./errors.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const DEFAULT_MAX_VOLUME = 40;
 
 /** Notepad and PowerShell may put an invisible mark at the start of a file. */
+// eslint-disable-next-line security/detect-non-literal-fs-filename -- the path comes from the person's own settings, never from an AI or the network
 const read = async (file) => (await readFile(file, "utf8")).replace(/^\uFEFF/, "");
 
 /**
@@ -12,21 +13,34 @@ const read = async (file) => (await readFile(file, "utf8")).replace(/^\uFEFF/, "
  * A mistake is returned as `problem`, not thrown: the server still starts, and every tool can say what to fix.
  */
 export async function loadConfig({ env = process.env, root = ROOT } = {}) {
-  const config = { speaker: "", maxVolume: DEFAULT_MAX_VOLUME };
-  try {
-    Object.assign(config, JSON.parse(await read(new URL("config.json", root))));
-  } catch (e) {
-    if (e.code !== "ENOENT") return { ...config, problem: "config.json can't be read. Check that it is valid JSON, then restart the server." };
-  }
-  if (env.SMARTTHINGS_SPEAKER?.trim()) config.speaker = env.SMARTTHINGS_SPEAKER;
-  if (env.SMARTTHINGS_MAX_VOLUME?.trim()) config.maxVolume = Number(env.SMARTTHINGS_MAX_VOLUME);
+  const defaults = { speaker: "", maxVolume: DEFAULT_MAX_VOLUME };
+  const inFile = await readConfigFile(root);
+  if (!inFile) return { ...defaults, problem: "config.json can't be read. Check that it is valid JSON, then restart the server." };
 
-  const { speaker, maxVolume } = config;
+  const { speaker, maxVolume } = { ...defaults, ...inFile, ...inEnvironment(env) };
   const problems = [];
   if (typeof speaker !== "string") problems.push('"speaker" (SMARTTHINGS_SPEAKER) must be a name.');
-  if (!Number.isInteger(maxVolume) || maxVolume < 0 || maxVolume > 100) problems.push('"maxVolume" (SMARTTHINGS_MAX_VOLUME) must be a whole number from 0 to 100.');
-  if (problems.length) return { speaker: "", maxVolume: DEFAULT_MAX_VOLUME, problem: `The settings need fixing. ${problems.join(" ")} Then restart the server.` };
+  if (!isVolume(maxVolume)) problems.push('"maxVolume" (SMARTTHINGS_MAX_VOLUME) must be a whole number from 0 to 100.');
+  if (problems.length) return { ...defaults, problem: `The settings need fixing. ${problems.join(" ")} Then restart the server.` };
   return { speaker: speaker.trim(), maxVolume };
+}
+
+const isVolume = (value) => Number.isInteger(value) && value >= 0 && value <= 100;
+
+/** Nothing if the file is damaged. A missing file is fine. */
+async function readConfigFile(root) {
+  try {
+    return JSON.parse(await read(new URL("config.json", root)));
+  } catch (e) {
+    return e.code === "ENOENT" ? {} : undefined;
+  }
+}
+
+function inEnvironment(env) {
+  const found = {};
+  if (env.SMARTTHINGS_SPEAKER?.trim()) found.speaker = env.SMARTTHINGS_SPEAKER;
+  if (env.SMARTTHINGS_MAX_VOLUME?.trim()) found.maxVolume = Number(env.SMARTTHINGS_MAX_VOLUME);
+  return found;
 }
 
 /** The token file first, so renewing it takes effect without a restart. */

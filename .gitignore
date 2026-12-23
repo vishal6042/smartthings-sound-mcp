@@ -2,3 +2,6 @@ node_modules/
 token.txt
 widget/state.json
 dist/
+coverage/
+reports/
+.stryker-tmp/

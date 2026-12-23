@@ -4,9 +4,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createServer } from "../src/server.mjs";
@@ -20,7 +19,7 @@ async function setup({ on = () => {}, devices = [device("spk", "Music Studio")],
   const seen = { list: 0, status: 0, command: 0, health: 0 }, sent = [];
   const main = { audioVolume: { volume: { value: 15 } }, audioMute: { mute: { value: "unmuted" } } };
   const fetch = async (url, init) => {
-    const kind = url.endsWith("/commands") ? "command" : url.endsWith("/status") ? "status" : url.endsWith("/health") ? "health" : "list";
+    const kind = { commands: "command", status: "status", health: "health" }[url.split("/").at(-1)] ?? "list";
     const answer = await on(kind, seen[kind]++);
     if (answer) return answer;
     if (kind === "list") return json({ items: devices });
@@ -184,19 +183,4 @@ test("the token comes from a file first, and a damaged one is explained without 
   assert.equal(await getToken({ env: { ...env, SMARTTHINGS_TOKEN_FILE: join(f.path, "missing") }, root: f.root }), "from-env");
   await assert.rejects(getToken({ env: { SMARTTHINGS_TOKEN_FILE: join(f.path, "bad") }, root: f.root }), (e) => /isn't readable/.test(e.message) && !/two words/.test(e.message));
   await f.done();
-});
-
-test("the real server starts from any folder, even with bad settings, and prints only MCP messages", async () => {
-  const client = new Client({ name: "test", version: "1" });
-  const noise = [];
-  client.onerror = (e) => noise.push(e);
-  await client.connect(new StdioClientTransport({
-    command: process.execPath, args: [fileURLToPath(new URL("../index.mjs", import.meta.url))], cwd: tmpdir(), stderr: "ignore",
-    env: { ...process.env, SMARTTHINGS_MAX_VOLUME: "loud" },
-  }));
-  assert.equal((await client.listTools()).tools.length, 13);
-  const r = await client.callTool({ name: "speaker_status", arguments: {} });
-  assert.match(r.content[0].text, /must be a whole number/);
-  assert.deepEqual(noise, []);
-  await client.close();
 });

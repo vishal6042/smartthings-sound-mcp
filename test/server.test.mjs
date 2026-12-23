@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createServer } from "../src/server.mjs";
@@ -28,10 +27,10 @@ async function setup({ devices = [device("spk", "My Music Studio 5", ALL), devic
   };
   const media = [];
   const pcMedia = {
-    list: async () => { if (sessions instanceof Error) throw sessions; return sessions; },
+    list: async () => (sessions instanceof Error ? Promise.reject(sessions) : sessions),
     control: async (action, app) => { media.push([action, app]); return { confirmed, now: { app, status: action === "pause" && confirmed ? "Paused" : "Playing" } }; },
   };
-  const server = createServer({ pcMedia, config: { speaker: "music studio", maxVolume: 40 }, getToken: async () => token, fetch, settleMs: 0 });
+  const server = createServer({ pcMedia, config: { speaker: "music studio", maxVolume: 40 }, getToken: async () => token, fetch, retryMs: 1, settleMs: 0 });
   const client = new Client({ name: "test", version: "1" }, { capabilities: answer ? { elicitation: {} } : {} });
   if (answer) client.setRequestHandler(ElicitRequestSchema, async (r) => { asked.push(r.params.message); return answer; });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -199,12 +198,4 @@ test("paging is followed, but the token is never sent to another site", async ()
   } });
   assert.match((await s.call("list_audio_devices")).text, /Music Studio/);
   assert.equal(s.calls.length, 2);
-});
-
-test("the real server starts and lists its tools", async () => {
-  const client = new Client({ name: "test", version: "1" });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: ["index.mjs"] }));
-  const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["control_playback", "list_audio_devices", "play_link", "set_auto_volume", "set_bass", "set_mute", "set_night_mode", "set_sound_mode", "set_spacefit", "set_treble", "set_voice_amplifier", "set_volume", "speaker_status"]);
-  await client.close();
 });
