@@ -24,6 +24,9 @@
   },
   "files": [
     "index.mjs",
+    "signin/package.json",
+    "signin/package-lock.json",
+    "signin/tool.mjs",
     "src/",
     "widget/bridge.mjs",
     "widget/widget.ps1",
@@ -34,6 +37,7 @@
   },
   "scripts": {
     "start": "node index.mjs",
+    "signin": "node index.mjs signin",
     "check": "node index.mjs check",
     "widget": "powershell -NoProfile -ExecutionPolicy RemoteSigned -File widget/widget.ps1 -Install",
     "test": "node --test",

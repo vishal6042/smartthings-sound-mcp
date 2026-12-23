@@ -52,14 +52,15 @@ const files = () => ({
   "eslint.json": [{ messages: [{ ruleId: "complexity", severity: 2 }, { ruleId: "security/x", severity: 1 }, { ruleId: null, severity: 1 }] }],
   "powershell.json": [{ Severity: "Error" }, { Severity: "Warning" }],
   "codeql.sarif": { runs: [{ results: [{}, {}] }] },
-  "audit.json": { metadata: { vulnerabilities: { critical: 0, high: 1, moderate: 2, low: 3 } } },
+  "audit.json": { metadata: { vulnerabilities: { critical: 0, high: 1, moderate: 2, low: 3, total: 6 } } },
+  "audit-signin.json": { metadata: { vulnerabilities: { critical: 1, high: 0, moderate: 1, low: 0, total: 2 } } },
 });
 
 test("the numbers are read from the tools' own reports", () => {
   const all = files();
   assert.deepEqual(collect((f) => all[f], {}), {
     tests: { passed: 3, failed: 1 }, tools: { all: 2, tested: 1 }, coverage: { lines: 91, branches: 92, functions: 93 }, mutation: 50, duplication: 1.5, dependencies: 1,
-    lint: { errors: 2, warnings: 2 }, security: { codeql: 2, lint: 1, audit: { critical: 0, high: 1, moderate: 2, low: 3 } },
+    lint: { errors: 2, warnings: 2 }, security: { codeql: 2, lint: 1, audit: { critical: 1, high: 1, moderate: 3, low: 3 } },
   });
 });
 

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { SpeakerError } from "./errors.mjs";
+import { loginToken } from "./login.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const DEFAULT_MAX_VOLUME = 40;
@@ -43,8 +44,16 @@ function inEnvironment(env) {
   return found;
 }
 
-/** The token file first, so renewing it takes effect without a restart. */
-export async function getToken({ env = process.env, root = ROOT } = {}) {
+/** The sign-in first, because it renews itself. A token saved by hand is the backup. */
+export async function getToken({ env = process.env, root = ROOT, ...options } = {}) {
+  const { token, problem } = await loginToken({ root, ...options });
+  const found = token ?? (await tokenByHand(env, root));
+  if (!found && problem) throw new SpeakerError(problem);
+  return found;
+}
+
+/** The token file first, so replacing it takes effect without a restart. */
+async function tokenByHand(env, root) {
   const file = env.SMARTTHINGS_TOKEN_FILE?.trim() || new URL("token.txt", root);
   const token = (await read(file).catch(() => "")).trim() || env.SMARTTHINGS_ACCESS_TOKEN?.trim();
   if (token && !/^[\x21-\x7e]+$/.test(token)) throw new SpeakerError("The saved token isn't readable. The file must hold only the token, on one line, saved as plain text (UTF-8).");

@@ -8,7 +8,8 @@
       "test/bridge.test.mjs",
       "test/setup.test.mjs",
       "test/tools.test.mjs",
-      "test/details.test.mjs"
+      "test/details.test.mjs",
+      "test/login.test.mjs"
     ]
   },
   "mutate": [
@@ -30,7 +31,8 @@
     ".claude",
     "dist",
     "widget/state.json",
-    "token.txt"
+    "token.txt",
+    "signin/data"
   ],
   "tempDirName": ".stryker-tmp",
   "timeoutMS": 10000

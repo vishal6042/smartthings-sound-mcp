@@ -12,7 +12,7 @@ Please don't open a public issue for a security problem. Report it privately:
 2. Choose **Report a vulnerability**.
 3. Describe what can go wrong, how to make it happen, and which version you use.
 
-Never include a SmartThings token, not even an expired one. If a token has leaked, delete it first at https://account.smartthings.com/tokens.
+Never include a SmartThings token or anything from `signin/data`, not even if it has expired. If a token has leaked, delete it first at https://account.smartthings.com/tokens.
 
 Only you and the maintainer can see the report. Once a fix is released, the problem is published as a security advisory, and you are credited if you want to be.
 
@@ -28,5 +28,6 @@ These are the promises the server makes, so breaking one of them is a security p
 These are known limits, not vulnerabilities:
 
 - Any program or person that can read `token.txt` can use the token until it expires.
+- Any program or person that can read `signin/data` can control your SmartThings devices until you remove the login's access in SmartThings.
 - Anything that can edit `config.json` can change the speaker and the volume limit.
 - The volume limit covers only this server, not the Samsung app or the remote.

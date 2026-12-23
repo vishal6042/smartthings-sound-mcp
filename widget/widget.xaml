@@ -470,9 +470,12 @@
               <Button x:Name="Yes" Style="{StaticResource TextButton}" Background="{StaticResource Accent}" Content="Allow"/>
               <Button x:Name="No" Style="{StaticResource TextButton}" Content="Cancel"/>
             </StackPanel>
-            <StackPanel x:Name="TokenHelp" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
-              <Button x:Name="GetToken" Style="{StaticResource TextButton}" Background="{StaticResource Accent}" Content="Get token"/>
-              <Button x:Name="PasteToken" Style="{StaticResource TextButton}" Content="Paste token"/>
+            <StackPanel x:Name="TokenHelp" Margin="0,10,0,0" Visibility="Collapsed">
+              <Button x:Name="SignIn" Style="{StaticResource TextButton}" Background="{StaticResource Accent}" Margin="0,0,0,6" Content="Sign in"/>
+              <UniformGrid Rows="1">
+                <Button x:Name="GetToken" Style="{StaticResource TextButton}" Margin="0,0,3,0" Content="Get token"/>
+                <Button x:Name="PasteToken" Style="{StaticResource TextButton}" Margin="3,0,0,0" Content="Paste token"/>
+              </UniformGrid>
             </StackPanel>
           </StackPanel>
         </Border>

@@ -76,6 +76,7 @@ export function collect(read, { local }) {
   const { total } = read("coverage/coverage-summary.json");
   const names = tests.filter((t) => t.result === "passed").map((t) => t.name);
   const tools = read("tools.json");
+  const audits = ["audit.json", "audit-signin.json"].map((file) => read(file).metadata.vulnerabilities);
   return {
     tests: { passed: names.length, failed: tests.filter((t) => t.result === "failed").length },
     tools: { all: tools.length, tested: tools.filter((t) => names.includes(`tool ${t} works`) && names.includes(`tool ${t} explains a failure`)).length },
@@ -90,7 +91,7 @@ export function collect(read, { local }) {
     security: {
       codeql: local ? 0 : read("codeql.sarif").runs.flatMap((r) => r.results).length,
       lint: messages.filter((x) => isSecurity(x.ruleId)).length,
-      audit: read("audit.json").metadata.vulnerabilities,
+      audit: Object.fromEntries(["critical", "high", "moderate", "low"].map((level) => [level, audits.reduce((sum, a) => sum + a[level], 0)])),
     },
   };
 }

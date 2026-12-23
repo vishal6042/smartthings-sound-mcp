@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "SmartThings' own command-line tool. Only signing in and renewing the login use it.",
+  "dependencies": {
+    "@smartthings/cli": "3.0.1"
+  }
+}
