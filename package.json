@@ -59,7 +59,7 @@
     "eslint-plugin-security": "4.2.1",
     "eslint-plugin-sonarjs": "4.2.3",
     "globals": "17.15.1",
-    "jscpd": "5.4.4"
+    "jscpd": "5.5.0"
   },
   "overrides": {
     "glob": "15.0.10",
